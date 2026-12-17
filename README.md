@@ -86,10 +86,16 @@ LLM_MODEL=qwen2.5:7b
   python scripts/spec_query.py --invariants
   python scripts/spec_query.py --component backend/ai/gateway.py
   python scripts/spec_query.py --list-components
+  python scripts/spec_query.py --docs-for backend/worker/scheduler.py   # docs to update with this file
   ```
-- Local quality gate (spec authority, secret scan, traceability, anti-hollow-test AST check, and offline pytest suite):
+- Local quality gate (spec authority, secret scan, traceability, anti-hollow-test AST check, documentation sync, and offline pytest suite):
   ```bash
   python scripts/gate.py
+  python scripts/gate.py --docs                 # documentation sync only (REQ-FH-014)
+  ```
+- Enable the git hook once per clone so commits that change mapped code without its docs are rejected (waive with a `Docs-Impact: none - <reason>` commit trailer):
+  ```bash
+  git config core.hooksPath .githooks
   ```
 - Frontend typecheck & production build:
   ```bash

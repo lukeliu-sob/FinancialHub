@@ -25,3 +25,11 @@ entries:
     verified_by: "project-owner"
     verified_at: "2026-12-17"
     notes: "Awaiting human review and approval of REQ-FH-001..REQ-FH-013 and ADR-001..004."
+  - date: "2026-12-17"
+    artifact: "spec/requirements.yaml (REQ-FH-014), spec/doc-map.yaml, spec/untraced-allowlist.yaml, scripts/gate.py, .githooks/"
+    origin: "ai-drafted"
+    summary: "Proposed Type A invariant for documentation sync: bidirectional component traceability plus code-to-doc impact check in scripts/gate.py --docs, run from a git commit-msg hook and a Claude Code Stop hook."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner approved in the agent session on 2026-12-17 and asked for implementation; code is in scripts/gate.py, scripts/spec_query.py (--docs-for), .githooks/, .claude/settings.json, spec/untraced-allowlist.yaml. Approval fields in spec/requirements.yaml must be recorded by the owner (agents may not write approved_by)."

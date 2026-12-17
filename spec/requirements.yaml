@@ -86,6 +86,35 @@ requirements:
     deprecated_reason: null
     deprecated_date: null
 
+  - id: REQ-FH-014
+    type: invariant
+    priority: must
+    statement: "Every tracked source file under backend/ (excluding __init__.py) and frontend/src/ appears as a component in spec/trace-matrix.csv or in spec/untraced-allowlist.yaml with a non-empty reason, and every change set that modifies a path matched in spec/doc-map.yaml also modifies at least one document mapped to that path or carries a 'Docs-Impact: none - <reason>' commit trailer; scripts/gate.py --docs enforces both and runs automatically from a git commit-msg hook and a Claude Code Stop hook."
+    fit_criterion:
+      metric: doc_sync_violation_count
+      threshold: "== 0 enforced by scripts/gate.py --docs (untraced components + unmapped doc impact)"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_gate_doc_sync.py
+    source:
+      - "user-request:2026-12-17#agents-forget-doc-updates"
+      - AGENTS.md
+    obligation_ref: []
+    rationale: "AI coding agents repeatedly ship code without updating docs: spec/trace-matrix.csv has not changed since the baseline commit although backend/api/app.py, backend/worker/scheduler.py, backend/storage/database.py, backend/core/indicators.py and frontend/ were added, and docs/ai-use-log.yaml notes contradict their status. The prose checklist in AGENTS.md is not enforced, so the check moves into deterministic gate code."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-013
+    regression_scope:
+      - tests/offline/adversarial/test_gate_doc_sync.py
+      - tests/offline/adversarial/test_gate_anti_hollow_tests.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
   # =========================================================================
   # RUNTIME INVARIANTS (Type B: System & Embedded LLM Governance)
   # Enforced in deterministic backend code; never in prompts/config

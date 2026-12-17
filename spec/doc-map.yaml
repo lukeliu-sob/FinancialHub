@@ -1,0 +1,47 @@
+# REQ-FH-014 code-to-doc impact map, enforced by `python scripts/gate.py --docs`.
+# Globs: `**` crosses directories, `*` does not. Query with:
+#   python scripts/spec_query.py --docs-for <path>
+#
+# Each rule: when a change set touches any path matching `code` (glob), it also touches at
+# least one file in `docs`, or the commit carries "Docs-Impact: none - <reason>".
+rules:
+  - name: backend-components-traceability
+    code: ["backend/**/*.py"]
+    docs: ["spec/trace-matrix.csv", "spec/untraced-allowlist.yaml"]
+    only_on: added_or_renamed   # editing an existing, already-traced file does not require a matrix change
+
+  - name: api-surface
+    code: ["backend/api/app.py", "backend/api/view_models.py", "backend/api/auth.py"]
+    docs: ["README.md", "frontend/src/types/api.ts"]
+
+  - name: config-and-env
+    code: ["backend/core/config.py"]
+    docs: [".env.example", "README.md"]
+
+  - name: llm-and-guardrails
+    code: ["backend/ai/**"]
+    docs: ["docs/architecture/evaluation-plan.md", "docs/architecture/misuse-cases.md", "docs/architecture/invariant-enforcement.md"]
+
+  - name: runtime-prompts
+    code: ["spec/prompts/*.yaml"]
+    docs: ["docs/architecture/evaluation-logbook.md"]
+
+  - name: providers-and-collectors
+    code: ["backend/providers/**"]
+    docs: ["docs/roadmap.md", "spec/adr/003-provider-ingestion-and-credibility-tiers.md", "spec/adr/004-data-source-selection.md"]
+
+  - name: worker-and-deployment
+    code: ["backend/worker/**", "Dockerfile", "docker-compose.yml", "frontend/Dockerfile", "frontend/nginx.conf"]
+    docs: ["README.md", "docs/roadmap.md"]
+
+  - name: frontend-views
+    code: ["frontend/src/components/**", "frontend/src/App.vue"]
+    docs: ["docs/roadmap.md", "spec/trace-matrix.csv", "spec/untraced-allowlist.yaml"]
+
+  - name: governance-gate
+    code: ["scripts/gate.py", "scripts/spec_query.py"]
+    docs: ["docs/architecture/invariant-enforcement.md", "AGENTS.md"]
+
+  - name: spec-register
+    code: ["spec/requirements.yaml"]
+    docs: ["docs/ai-use-log.yaml", "spec/trace-matrix.csv"]

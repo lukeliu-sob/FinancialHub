@@ -1,0 +1,3 @@
+#!/bin/sh
+# REQ-FH-014: a working-tree waiver (.docs-impact) applies to one change set only.
+rm -f .docs-impact
