@@ -50,7 +50,7 @@ function submitToken() {
 
 <template>
   <div v-if="mobileOpen" class="sidebar-backdrop" @click="emit('close-mobile')" />
-  <aside class="sidebar" :class="{ open: mobileOpen }" aria-label="主导航">
+  <aside class="sidebar" :class="{ open: mobileOpen }" aria-label="Main navigation">
     <div class="sidebar-brand">
       <div class="brand-mark">FH</div>
       <div>
@@ -60,7 +60,7 @@ function submitToken() {
     </div>
 
     <nav class="nav-list">
-      <div class="nav-group-label">工作台</div>
+      <div class="nav-group-label">Workspace</div>
 
       <button
         type="button"
@@ -70,7 +70,7 @@ function submitToken() {
         @click="selectNav('market')"
       >
         <span class="nav-icon" aria-hidden="true">◎</span>
-        <span class="nav-label">金融产品查询</span>
+        <span class="nav-label">Markets</span>
       </button>
 
       <button
@@ -81,7 +81,7 @@ function submitToken() {
         @click="selectNav('news')"
       >
         <span class="nav-icon" aria-hidden="true">≡</span>
-        <span class="nav-label">新闻汇总</span>
+        <span class="nav-label">News Hub</span>
         <span v-if="newsCount !== null" class="nav-badge">{{ newsCount }}</span>
       </button>
 
@@ -93,7 +93,7 @@ function submitToken() {
         @click="selectNav('watchlist')"
       >
         <span class="nav-icon" aria-hidden="true">★</span>
-        <span class="nav-label">我的关注</span>
+        <span class="nav-label">Watchlist</span>
         <span class="nav-badge">{{ watchlistCount }}</span>
       </button>
     </nav>
@@ -102,15 +102,15 @@ function submitToken() {
       <div class="status-panel">
         <div class="status-row">
           <span class="status-dot" :class="healthOnline ? 'online' : 'offline'" />
-          <span>API {{ healthOnline ? "在线" : "离线" }}</span>
+          <span>API {{ healthOnline ? "online" : "offline" }}</span>
         </div>
         <div class="status-row muted">
           <span class="status-dot" :class="health?.llm_enabled ? 'online' : 'standby'" />
-          <span>LLM {{ health?.llm_enabled ? "已启用" : "关闭 (安全回退)" }}</span>
+          <span>LLM {{ health?.llm_enabled ? "enabled" : "off (safe fallback)" }}</span>
         </div>
         <div v-if="health" class="status-row muted">
           <span class="status-dot" :class="health.auth_enabled ? 'warn' : 'standby'" />
-          <span>鉴权 {{ health.auth_enabled ? "Bearer 保护" : "本地开放" }}</span>
+          <span>Auth {{ health.auth_enabled ? "Bearer protected" : "open (local)" }}</span>
         </div>
       </div>
 
@@ -121,7 +121,7 @@ function submitToken() {
         :aria-expanded="tokenOpen"
         @click="tokenOpen = !tokenOpen"
       >
-        <span>{{ authRequired ? "需要输入 API Token" : "连接与 Token 设置" }}</span>
+        <span>{{ authRequired ? "API token required" : "Connection & Token Settings" }}</span>
         <span>{{ tokenOpen ? "▾" : "▸" }}</span>
       </button>
 
@@ -133,7 +133,7 @@ function submitToken() {
           aria-label="Cloud API Token"
           autocomplete="off"
         />
-        <button type="submit" class="btn-secondary btn-sm">保存并重载</button>
+        <button type="submit" class="btn-secondary btn-sm">Save &amp; reload</button>
       </form>
     </div>
   </aside>

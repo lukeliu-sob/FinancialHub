@@ -320,8 +320,8 @@ class AKShareMarketProvider(BaseFundamentalProvider):
                 df = ak.stock_individual_info_em(symbol=canonical.code)
                 kv = dict(zip(df["item"], df["value"]))
                 return {
-                    "name": kv.get("股票简称"),
-                    "market_cap": kv.get("总市值"),
+                    "name": kv.get("股票简称"),  # lang-exempt: AKShare returns Chinese field names
+                    "market_cap": kv.get("总市值"),  # lang-exempt: AKShare returns Chinese field names
                 }
             return None
 

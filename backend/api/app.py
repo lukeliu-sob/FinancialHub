@@ -6,6 +6,8 @@ Wires together:
 - ReadThroughStore (REQ-FH-005), IntelligencePipeline (REQ-FH-006), QuantExporter (REQ-FH-001)
 - LLMGateway & prompt-injection guardrails (REQ-FH-002, REQ-FH-003)
 - Beginner/Pro view models (REQ-FH-010)
+- Instrument Catalog search (REQ-FH-021) and server-persisted Watchlist (REQ-FH-022)
+- Deterministic Focus Items for the Watchlist view (REQ-FH-023)
 """
 
 from __future__ import annotations
@@ -28,6 +30,13 @@ from backend.api.auth import AuthAndRateLimitMiddleware, SlidingWindowRateLimite
 from backend.api.middleware import DisclaimerAndTimestampMiddleware
 from backend.api.view_models import UIMode, build_market_view, to_intelligence_card
 from backend.core.config import Settings
+from backend.core.focus import (
+    FOCUS_MAX_ITEMS,
+    FOCUS_SCORE_THRESHOLD,
+    FOCUS_WINDOW,
+    build_profile,
+    rank_focus_items,
+)
 from backend.core.indicators import (
     compute_annualized_volatility,
     compute_rsi,
@@ -45,7 +54,9 @@ from backend.providers.market.registry import EODHDMarketProvider
 from backend.providers.news.pipeline import IntelligencePipeline, build_default_pipeline
 from backend.quant.exporter import QuantExporter
 from backend.storage.database import DatabaseManager, IntelligenceItemORM
+from backend.storage.instrument_catalog import InstrumentCatalog, InvalidSearchQuery, SEARCH_MAX_RESULTS
 from backend.storage.market_store import ReadThroughStore
+from backend.storage.watchlist_store import WatchlistFullError, WatchlistStore
 
 
 class AnalysisRequest(BaseModel):
@@ -78,6 +89,7 @@ async def _load_recent_intelligence(
     symbol: str | None = None,
     tier: CredibilityTier | None = None,
     source_id: str | None = None,
+    since: datetime | None = None,
     limit: int = 20,
 ) -> list[IntelligenceItem]:
     canonical_filter = str(CanonicalSymbol.normalize(symbol)) if symbol else None
@@ -88,6 +100,8 @@ async def _load_recent_intelligence(
             stmt = stmt.where(IntelligenceItemORM.credibility_tier == tier.value)
         if source_filter is not None:
             stmt = stmt.where(IntelligenceItemORM.source_id == source_filter)
+        if since is not None:
+            stmt = stmt.where(IntelligenceItemORM.published_at >= since)
         if canonical_filter is not None:
             stmt = stmt.where(IntelligenceItemORM.related_symbols_json.contains(f'"{canonical_filter}"'))
         stmt = stmt.limit(limit * 3)
@@ -164,6 +178,8 @@ def create_app(
     llm_gateway: LLMGateway | None = None,
     rate_limiter: SlidingWindowRateLimiter | None = None,
     refresh_rate_limiter: SlidingWindowRateLimiter | None = None,
+    instrument_catalog: InstrumentCatalog | None = None,
+    watchlist_store: WatchlistStore | None = None,
 ) -> FastAPI:
     """Factory creating a configured FinancialHub FastAPI instance."""
     cfg = settings or Settings.from_env()
@@ -173,6 +189,8 @@ def create_app(
     store = market_store or ReadThroughStore(db_mgr, EODHDMarketProvider(api_key=cfg.eodhd_api_key))
     intel_pipeline = pipeline if pipeline is not None else build_default_pipeline(db_mgr, cfg)
     quant_exporter = exporter or QuantExporter(db_mgr)
+    catalog = instrument_catalog or InstrumentCatalog(db_mgr)
+    watchlist = watchlist_store or WatchlistStore(db_mgr)
     gateway = llm_gateway or LLMGateway.from_settings(cfg)
     limiter = rate_limiter or SlidingWindowRateLimiter(max_requests=60, window_seconds=60.0)
     refresh_limiter = refresh_rate_limiter or SlidingWindowRateLimiter(
@@ -201,6 +219,8 @@ def create_app(
     app.state.pipeline = intel_pipeline
     app.state.exporter = quant_exporter
     app.state.llm_gateway = gateway
+    app.state.instrument_catalog = catalog
+    app.state.watchlist_store = watchlist
 
     # Middleware execution order (outermost added last):
     # CORS -> AuthAndRateLimit -> DisclaimerAndTimestamp -> Router
@@ -216,7 +236,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"],
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-API-Key"],
     )
 
@@ -322,6 +342,100 @@ def create_app(
             "reports": [asdict(r) for r in summary.reports],
             "data_timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
+
+    @app.get("/api/v1/instruments/search")
+    async def search_instruments(
+        q: str = Query(..., min_length=1, max_length=32),
+        limit: int = Query(default=SEARCH_MAX_RESULTS, ge=1, le=SEARCH_MAX_RESULTS),
+    ) -> dict[str, Any]:
+        # REQ-FH-021: answered from the local Instrument Catalog only, never a Market Provider.
+        try:
+            results = await catalog.search(q, limit)
+        except InvalidSearchQuery as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "query": q.strip(),
+            "count": len(results),
+            "results": [r.model_dump(mode="json") for r in results],
+        }
+
+    async def _watchlist_payload() -> dict[str, Any]:
+        entries = await watchlist.list_entries()
+        info = await catalog.get_many([e.symbol for e in entries])
+        items = []
+        for e in entries:
+            rec = info.get(e.symbol)
+            items.append(
+                {
+                    "symbol": e.symbol,
+                    "added_at": e.added_at.isoformat().replace("+00:00", "Z"),
+                    "name_en": rec.name_en if rec else None,
+                    "asset_class": rec.asset_class.value if rec else None,
+                    "listing_exchange": rec.listing_exchange if rec else None,
+                }
+            )
+        return {"count": len(items), "max_entries": watchlist.max_entries, "items": items}
+
+    @app.get("/api/v1/watchlist")
+    async def get_watchlist() -> dict[str, Any]:
+        return await _watchlist_payload()
+
+    @app.get("/api/v1/watchlist/focus")
+    async def get_watchlist_focus() -> dict[str, Any]:
+        # REQ-FH-023: deterministic similarity ranking; no LLM, no ingestion (REQ-FH-018).
+        now = datetime.now(timezone.utc)
+        entries = await watchlist.list_entries()
+        info = await catalog.get_many([e.symbol for e in entries])
+        profiles = [
+            build_profile(e.symbol, info[e.symbol].name_en if e.symbol in info else None) for e in entries
+        ]
+        items = await _load_recent_intelligence(db_mgr, since=now - FOCUS_WINDOW, limit=500)
+        focus = rank_focus_items(items, profiles, now=now)
+        return {
+            "window_hours": int(FOCUS_WINDOW.total_seconds() // 3600),
+            "threshold": FOCUS_SCORE_THRESHOLD,
+            "max_items": FOCUS_MAX_ITEMS,
+            "count": len(focus),
+            "items": [
+                {
+                    "symbol": f.symbol,
+                    "score": f.score,
+                    "matched_terms": list(f.matched_terms),
+                    "source_count": f.source_count,
+                    "sources": list(f.sources),
+                    "duplicate_count": f.duplicate_count,
+                    "card": to_intelligence_card(f.item).model_dump(mode="json"),
+                }
+                for f in focus
+            ],
+            "data_timestamp_utc": now.isoformat().replace("+00:00", "Z"),
+        }
+
+    @app.put("/api/v1/watchlist/{symbol}")
+    async def add_watchlist_symbol(symbol: str) -> dict[str, Any]:
+        # REQ-FH-022: only active Instrument Catalog entries can be added.
+        rec = None
+        try:
+            rec = await catalog.get_active(str(CanonicalSymbol.normalize(symbol)))
+        except ValueError:
+            rec = None
+        if rec is None:
+            raise HTTPException(status_code=404, detail="Symbol is not an active Instrument Catalog entry.")
+        try:
+            await watchlist.add(rec.symbol)
+        except WatchlistFullError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await _watchlist_payload()
+
+    @app.delete("/api/v1/watchlist/{symbol}")
+    async def remove_watchlist_symbol(symbol: str) -> dict[str, Any]:
+        try:
+            removed = await watchlist.remove(symbol)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="Symbol is not on the Watchlist.") from exc
+        if not removed:
+            raise HTTPException(status_code=404, detail="Symbol is not on the Watchlist.")
+        return await _watchlist_payload()
 
     @app.post("/api/v1/analysis/{symbol}")
     async def analyze_symbol(symbol: str, request: AnalysisRequest | None = None) -> dict[str, Any]:

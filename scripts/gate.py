@@ -23,9 +23,11 @@ Deterministically enforces Type A (AI coding agent) invariants and spec hygiene:
      is a component in spec/trace-matrix.csv or listed in spec/untraced-allowlist.yaml with a reason.
    - Every change set touching a path matched by spec/doc-map.yaml also touches one of the mapped
      docs, or carries a "Docs-Impact: none - <reason>" waiver.
-6. REQ-FH-017 (Generated Docs): README endpoint table and .env.example keys match the code
+6. REQ-FH-019 (English Only): no tracked/untracked text file outside spec/archive/ contains CJK
+   characters, except lines under backend/providers/ or tests/ carrying a 'lang-exempt: <reason>' marker.
+7. REQ-FH-017 (Generated Docs): README endpoint table and .env.example keys match the code
    (delegates to scripts/gen_docs.py check_generated_docs).
-7. Runs pytest on tests/offline/ if any offline tests exist.
+8. Runs pytest on tests/offline/ if any offline tests exist.
 
 Usage:
     python scripts/gate.py                      # full gate (spec, secrets, tests, docs vs working tree)
@@ -67,6 +69,15 @@ DOCS_IMPACT_WAIVER_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 ENV_FILE = ROOT / ".env"
+
+# REQ-FH-019: CJK scripts (Han, CJK punctuation, Hiragana, Katakana, Hangul, fullwidth forms).
+CJK_RE = re.compile(
+    "[\u2e80-\u2fdf\u3000-\u303f\u3040-\u30ff\u3100-\u31ff\u3400-\u4dbf\u4e00-\u9fff"
+    "\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]"
+)
+LANG_EXEMPT_RE = re.compile(r"lang-exempt:[ \t]*\S.{3,}")
+LANG_EXEMPT_PREFIXES = ("backend/providers/", "tests/")
+LANG_SKIP_PREFIXES = ("spec/archive/",)
 
 BANNED_STATEMENT_PATTERNS = [
     re.compile(r"\bshould\b", re.IGNORECASE),
@@ -277,6 +288,30 @@ def scan_secrets() -> list[str]:
                 errors.append(f"[REQ-FH-012] Hardcoded credential pattern matched in '{rel}'.")
                 break
 
+    return errors
+
+
+def scan_language(files: list[str] | None = None) -> list[str]:
+    """REQ-FH-019: repository text is English; CJK only on marked lines in providers and tests."""
+    errors: list[str] = []
+    for rel in files if files is not None else list_repo_files():
+        rel = rel.replace("\\", "/")
+        if rel.startswith(LANG_SKIP_PREFIXES):
+            continue
+        path = ROOT / rel
+        if not path.is_file() or _is_binary_file(path):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        exempt_allowed = rel.startswith(LANG_EXEMPT_PREFIXES)
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if not CJK_RE.search(line):
+                continue
+            if exempt_allowed and LANG_EXEMPT_RE.search(line):
+                continue
+            errors.append(f"[REQ-FH-019] Non-English (CJK) text in '{rel}' line {lineno}.")
     return errors
 
 
@@ -676,10 +711,11 @@ def main(argv: list[str] | None = None) -> int:
     print("=== FinancialHub Local Governance Gate ===")
     spec_errors, active_by_id, trace_rows = validate_spec()
     secret_errors = scan_secrets()
+    lang_errors = scan_language()
     impl_errors = validate_implemented_and_tests(active_by_id, trace_rows)
     doc_errors = validate_doc_sync(trace_rows, base=args.base) + validate_generated_docs()
 
-    all_errors = spec_errors + secret_errors + impl_errors + doc_errors
+    all_errors = spec_errors + secret_errors + lang_errors + impl_errors + doc_errors
     if all_errors:
         print(f"FAILED with {len(all_errors)} governance error(s):")
         for e in all_errors:
@@ -688,6 +724,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print("[spec]   Schema, REQ-FH-011 authority, IDs, dependencies, and trace-matrix OK.")
     print("[secret] REQ-FH-012 .gitignore & repository secret scan OK.")
+    print("[lang]   REQ-FH-019 English-only repository text OK.")
     print("[tests]  REQ-FH-013 traceability & anti-hollow-test AST check OK.")
     print("[docs]   REQ-FH-014 component coverage & doc-impact OK.")
     print("[docs]   REQ-FH-017 generated README endpoints & .env.example OK.")

@@ -171,7 +171,7 @@ async def test_eodhd_news_collector_unconfigured_and_normalization() -> None:
 
 
 async def test_sina_7x24_collector_converts_cst_plus_8_to_utc_across_midnight() -> None:
-    long_text = "【央行】" + "货币政策保持稳健中性，维护市场流动性合理充裕。" * 10
+    long_text = "【央行】" + "货币政策保持稳健中性，维护市场流动性合理充裕。" * 10  # lang-exempt: Chinese source payload fixture
 
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
@@ -188,7 +188,7 @@ async def test_sina_7x24_collector_converts_cst_plus_8_to_utc_across_midnight() 
                                 },
                                 {
                                     # 02:30 CST on Dec 17 -> 18:30 UTC on Dec 16
-                                    "rich_text": "美股收盘涨跌不一，科技股领涨",
+                                    "rich_text": "美股收盘涨跌不一，科技股领涨",  # lang-exempt: Chinese source payload fixture
                                     "create_time": "2026-12-17 02:30:00",
                                     "docurl": "",
                                 },
@@ -217,9 +217,9 @@ async def test_sina_7x24_collector_converts_cst_plus_8_to_utc_across_midnight() 
         assert items[1].url is None
 
         # Query filter
-        filtered = await sina.collect(query="科技股", limit=10)
+        filtered = await sina.collect(query="科技股", limit=10)  # lang-exempt: Chinese source payload fixture
         assert len(filtered) == 1
-        assert "科技股" in filtered[0].raw_text
+        assert "科技股" in filtered[0].raw_text  # lang-exempt: Chinese source payload fixture
 
 
 async def test_hacker_news_collector_t3_social_and_fallback_url() -> None:
@@ -270,8 +270,8 @@ async def test_zhihu_collector_unconfigured_error_and_injected_runner() -> None:
             return {
                 "Data": [
                     {
-                        "Title": "如何看待 2026 年美联储利率路径？",
-                        "ContentText": "多位经济学家预计年内维持谨慎立场。",
+                        "Title": "如何看待 2026 年美联储利率路径？",  # lang-exempt: Chinese source payload fixture
+                        "ContentText": "多位经济学家预计年内维持谨慎立场。",  # lang-exempt: Chinese source payload fixture
                         "Url": "https://www.zhihu.com/question/123456",
                         "CreatedTime": 1765965600,
                     }
@@ -280,8 +280,8 @@ async def test_zhihu_collector_unconfigured_error_and_injected_runner() -> None:
         return {
             "items": [
                 {
-                    "title": "A 股高股息策略复盘",
-                    "summary": "银行与公用事业板块表现稳健。",
+                    "title": "A 股高股息策略复盘",  # lang-exempt: Chinese source payload fixture
+                    "summary": "银行与公用事业板块表现稳健。",  # lang-exempt: Chinese source payload fixture
                     "url": "https://www.zhihu.com/p/654321",
                     "published_at": "2026-12-17T09:00:00Z",
                 }
@@ -300,8 +300,8 @@ async def test_zhihu_collector_unconfigured_error_and_injected_runner() -> None:
     assert hot_items[0].source_id == "zhihu_open"
     assert hot_items[0].published_at == datetime.fromtimestamp(1765965600, tz=timezone.utc)
 
-    search_items = await zhihu.collect(query="高股息", limit=3)
-    assert seen_args[1] == ["search", "zhihu", "--query", "高股息", "--count", "3"]
+    search_items = await zhihu.collect(query="高股息", limit=3)  # lang-exempt: Chinese source payload fixture
+    assert seen_args[1] == ["search", "zhihu", "--query", "高股息", "--count", "3"]  # lang-exempt: Chinese source payload fixture
     assert len(search_items) == 1
     assert search_items[0].credibility_tier == CredibilityTier.T3_SOCIAL
     assert search_items[0].published_at == datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
@@ -336,7 +336,7 @@ async def test_wave1_collectors_end_to_end_in_intelligence_pipeline() -> None:
                             "feed": {
                                 "list": [
                                     {
-                                        "rich_text": "快讯：离岸人民币走强",
+                                        "rich_text": "快讯：离岸人民币走强",  # lang-exempt: Chinese source payload fixture
                                         "create_time": "2026-12-17 16:00:00",
                                         "docurl": "https://finance.sina.com.cn/7x24/99",
                                     }
@@ -398,8 +398,8 @@ async def test_wave1_collectors_end_to_end_in_intelligence_pipeline() -> None:
                     runner=lambda _args: {
                         "Data": [
                             {
-                                "Title": "知乎宏观热点",
-                                "ContentText": "讨论通胀与就业",
+                                "Title": "知乎宏观热点",  # lang-exempt: Chinese source payload fixture
+                                "ContentText": "讨论通胀与就业",  # lang-exempt: Chinese source payload fixture
                                 "Url": "https://www.zhihu.com/question/888",
                                 "CreatedTime": 1765965600,
                             }

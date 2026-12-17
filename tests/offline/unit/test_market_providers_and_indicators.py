@@ -427,7 +427,7 @@ async def test_akshare_injected_fetcher_and_circuit_breaker() -> None:
         nonlocal calls
         calls += 1
         if symbol == "600519.SHG":
-            return {"name": "贵州茅台", "pe_ratio": 25.4, "market_cap": 2_000_000_000_000, "filed_at": "2026-06-01"}
+            return {"name": "贵州茅台", "pe_ratio": 25.4, "market_cap": 2_000_000_000_000, "filed_at": "2026-06-01"}  # lang-exempt: AKShare Chinese name fixture
         raise RuntimeError("upstream reset")
 
     ak = AKShareMarketProvider(
@@ -440,7 +440,7 @@ async def test_akshare_injected_fetcher_and_circuit_breaker() -> None:
     snap = await ak.fetch_fundamentals("600519.SHG")
     assert snap is not None
     assert snap.currency == "CNY"
-    assert snap.name == "贵州茅台"
+    assert snap.name == "贵州茅台"  # lang-exempt: AKShare Chinese name fixture
     assert snap.pe_ratio == 25.4
 
     # Two consecutive failures open the circuit breaker

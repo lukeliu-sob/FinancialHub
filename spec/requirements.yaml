@@ -514,3 +514,150 @@ requirements:
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null
+
+  - id: REQ-FH-019
+    type: invariant
+    priority: must
+    statement: "Every tracked text file in the repository other than spec/archive/** contains no CJK characters (Han, Hiragana, Katakana, Hangul), so all code identifiers, comments, UI strings, API messages, tests, specs and documents are written in English; the only exception is a line under backend/providers/** or tests/** that carries an inline 'lang-exempt: <reason>' marker because it reproduces an external source's field name or source-language fixture data; scripts/gate.py enforces this offline."
+    fit_criterion:
+      metric: "unexempted_cjk_line_count"
+      threshold: "== 0 enforced by scripts/gate.py"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_gate_language.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#1-english-only"
+    obligation_ref: []
+    rationale: "The owner chose English as the single language for code and documentation. Today Chinese text sits in the Vue UI labels and error messages, docs/architecture/dashboard-and-intelligence-refresh-plan.md, docs/roadmap.md and docs/research, and mixed-language text makes search, review and the glossary inconsistent. The exemption is needed because AKShare returns Chinese field names (backend/providers/market/registry.py) and collector tests must reproduce Chinese source payloads. Ingested Intelligence Item raw_text and instrument names stored at runtime are data, not repository files, and are unaffected. Implementation replaces every current CJK string in the repository."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on: []
+    regression_scope:
+      - tests/offline/adversarial/test_gate_language.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-020
+    type: functional
+    priority: must
+    statement: "The Instrument Catalog stores one record per listed instrument with Canonical Symbol, Asset Class, listing exchange, English name, currency and UTC last_synced_at; a catalog sync loads every security that the EODHD exchange symbol list for US reports with exchange NASDAQ, through a catalog source interface keyed by listing exchange so that further exchanges (starting with HKEX) can be added without a schema change, and a re-sync is idempotent and marks instruments no longer listed as inactive instead of deleting them."
+    fit_criterion:
+      metric: "nasdaq_catalog_completeness_and_idempotency"
+      threshold: "catalog NASDAQ row count == source NASDAQ row count for the fixture list; 0 duplicate rows after a second sync; delisted fixture row marked inactive"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_instrument_catalog.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#2-instrument-catalog"
+    obligation_ref: []
+    rationale: "Users cannot discover products today: the only entry point is typing an exchange-qualified code. A local catalog is the base for search, the server watchlist and asset-class-specific views. The owner asked to cover NASDAQ completely first and leave room for HK and other markets. EODHD exchange symbol lists are already verified as available on the project key (docs/research/data-sources-2026-12.md). The exact EODHD exchange and type values must be confirmed against a live response before implementation."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-005
+      - REQ-FH-008
+    regression_scope:
+      - tests/offline/unit/test_instrument_catalog.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-021
+    type: functional
+    priority: must
+    statement: "GET /api/v1/instruments/search?q=<text> answers only from the local Instrument Catalog without calling any Market Provider, and returns at most 20 active instruments ordered by exact code match, then code prefix match, then name word-prefix match, then name substring match, with ties broken by code; matching is case-insensitive, queries outside 1 to 32 printable ASCII characters return HTTP 422, and the route is subject to authentication and rate limiting when AUTH_ENABLED is true."
+    fit_criterion:
+      metric: "search_ranking_and_provider_isolation"
+      threshold: "fixture queries return the expected ordered lists; 0 Market Provider calls during search; invalid queries return 422"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_instrument_search.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#3-instrument-search"
+    obligation_ref: []
+    rationale: "Lets users find a product by name or partial code (for example 'nvid' or 'apple') and add it to the watchlist in one click. Serving search from the local catalog keeps per-keystroke requests off rate-limited provider quotas. ASCII-only queries follow the English-only decision (REQ-FH-019)."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-020
+      - REQ-FH-007
+    regression_scope:
+      - tests/offline/unit/test_instrument_search.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-022
+    type: functional
+    priority: must
+    statement: "The Watchlist is persisted in the database and exposed through GET /api/v1/watchlist, PUT /api/v1/watchlist/{symbol} (idempotent add) and DELETE /api/v1/watchlist/{symbol}; PUT rejects a symbol that is not an active Instrument Catalog entry with HTTP 404 and rejects growth beyond 200 entries with HTTP 422, and each resident worker cycle refreshes the union of the persisted Watchlist and WORKER_WATCHLIST."
+    fit_criterion:
+      metric: "watchlist_persistence_and_worker_union"
+      threshold: "add/remove round-trips persist across app restarts; unknown symbol returns 404; 201st entry returns 422; worker cycle covers every symbol in the union"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_watchlist_api.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#4-server-watchlist"
+    obligation_ref: []
+    rationale: "Today the UI watchlist lives only in browser localStorage while the worker refreshes WORKER_WATCHLIST from the environment, so products a user adds are never kept fresh by the worker and the list does not follow the user across browsers. This extends REQ-FH-015 (WORKER_WATCHLIST symbols are still refreshed) rather than superseding it. The frontend uploads an existing localStorage list once when the server list is empty. The 200-entry cap bounds worker cost and is a draft value for the owner to confirm."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-020
+      - REQ-FH-015
+      - REQ-FH-007
+    regression_scope:
+      - tests/offline/unit/test_watchlist_api.py
+      - tests/offline/unit/test_worker_scheduler.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-023
+    type: functional
+    priority: should
+    statement: "The Watchlist view shows a 'You may want to focus on' section listing at most 10 Focus Items, each an Intelligence Item from the last 72 hours whose deterministic relevance score to a Watchlist instrument is at least 0.25, where the score is 1.0 when the item's related symbols contain the instrument and otherwise the TF-IDF cosine similarity between the item's title and text and the instrument profile (code and English name); near-duplicate items whose normalized-title 64-bit SimHash differs by at most 3 bits are collapsed into one Focus Item with a source count, items are ordered by score, then Credibility Tier (T1 before T2 before T3), then newest published_at, each Focus Item shows its matched symbol and matched terms, and no LLM is used for scoring or ordering."
+    fit_criterion:
+      metric: "focus_ranking_determinism_and_dedup"
+      threshold: "fixture corpus: relevant items above and unrelated items below the threshold; duplicate cluster collapses to 1 item with correct source count; identical input yields identical order; 0 LLM Gateway calls"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_focus_ranking.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#5-focus-items"
+    obligation_ref: []
+    rationale: "The news hub lists up to 100 items with only tier and source filters, so users cannot tell which items matter to them. A deterministic similarity score keeps the ranking explainable and testable and works with LLM_ENABLED=false (REQ-FH-002). Showing matched terms explains why an item appears. Chinese-language items match only through related symbols, because instrument profiles are English (REQ-FH-019). The 72-hour window, 0.25 threshold, 10-item cap and 3-bit SimHash distance are draft values for the owner to confirm."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-022
+      - REQ-FH-006
+      - REQ-FH-016
+    regression_scope:
+      - tests/offline/unit/test_focus_ranking.py
+      - tests/offline/unit/test_intelligence_api.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null

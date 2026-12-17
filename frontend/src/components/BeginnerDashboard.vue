@@ -21,19 +21,19 @@ const emit = defineEmits<{
 }>();
 
 const REASON_LABELS: Record<string, string> = {
-  llm_disabled: "本地 AI 助手当前未启用（安全回退）",
-  llm_unreachable: "本地 AI 服务当前不可达",
-  llm_timeout: "本地 AI 服务响应超时",
-  schema_validation_failed: "AI 输出未通过结构化安全校验",
-  numeric_grounding_failed: "AI 输出已被拦截以防止虚构财务数字",
-  tool_whitelist_violation: "AI 请求了未授权操作并已被拦截",
+  llm_disabled: "Local AI assistant is disabled (safe fallback)",
+  llm_unreachable: "Local AI service is unreachable",
+  llm_timeout: "Local AI service timed out",
+  schema_validation_failed: "AI output failed structured safety validation",
+  numeric_grounding_failed: "AI output was blocked to prevent fabricated financial figures",
+  tool_whitelist_violation: "AI requested an unauthorized action and was blocked",
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  healthy: "健康",
-  watch: "观察",
-  caution: "注意风险",
-  neutral: "中性",
+  healthy: "Healthy",
+  watch: "Watch",
+  caution: "Caution",
+  neutral: "Neutral",
 };
 
 const groundedFactEntries = computed(() => {
@@ -42,8 +42,8 @@ const groundedFactEntries = computed(() => {
 });
 
 function formatReason(reason?: string): string {
-  if (!reason) return "安全回退模式";
-  return REASON_LABELS[reason] ?? "安全回退模式";
+  if (!reason) return "Safe fallback mode";
+  return REASON_LABELS[reason] ?? "Safe fallback mode";
 }
 </script>
 
@@ -59,7 +59,7 @@ function formatReason(reason?: string): string {
             :class="{ active: isWatched }"
             @click="emit('toggle-watch', view.symbol)"
           >
-            {{ isWatched ? "★ 已关注" : "☆ 加入关注" }}
+            {{ isWatched ? "★ Watching" : "☆ Add to Watchlist" }}
           </button>
         </div>
         <h2>{{ view.symbol }}</h2>
@@ -90,9 +90,9 @@ function formatReason(reason?: string): string {
 
     <div class="panel">
       <div class="panel-header">
-        <h3>安全受控 AI 解读 (Guarded AI Narrative)</h3>
+        <h3>Guarded AI Narrative</h3>
         <button type="button" class="btn-secondary" :disabled="analyzing" @click="emit('run-analysis')">
-          {{ analyzing ? "分析中..." : "运行分析" }}
+          {{ analyzing ? "Analyzing..." : "Run analysis" }}
         </button>
       </div>
 
@@ -123,14 +123,14 @@ function formatReason(reason?: string): string {
         </p>
       </div>
       <p v-else class="muted">
-        点击「运行分析」生成基于真实行情与新闻的受控解读；当本地 LLM 未启用时，系统将安全返回确定性指标事实。
+        Click "Run analysis" for a guarded narrative based on real market data and news. When the local LLM is disabled, the system safely returns deterministic indicator facts.
       </p>
     </div>
 
     <div class="panel">
       <div class="panel-header">
         <div>
-          <h3>个股相关情报 ({{ view.intelligence_feed.length }} 条)</h3>
+          <h3>Related intelligence ({{ view.intelligence_feed.length }} items)</h3>
         </div>
         <div class="panel-actions">
           <button
@@ -139,14 +139,14 @@ function formatReason(reason?: string): string {
             :disabled="refreshingNews"
             @click="emit('refresh-symbol-news', view.symbol)"
           >
-            {{ refreshingNews ? "抓取中..." : "抓取该股新闻" }}
+            {{ refreshingNews ? "Fetching..." : "Fetch news for this symbol" }}
           </button>
-          <button type="button" class="link-btn" @click="emit('open-news-hub')">查看全市场新闻 →</button>
+          <button type="button" class="link-btn" @click="emit('open-news-hub')">View all market news →</button>
         </div>
       </div>
 
       <div v-if="view.intelligence_feed.length === 0" class="muted">
-        暂无与 {{ view.symbol }} 直接关联的缓存新闻。可点击「抓取该股新闻」立即拉取，或前往「新闻汇总」浏览全市场宏观情报。
+        No cached news linked to {{ view.symbol }} yet. Click "Fetch news for this symbol" to pull it now, or open the News Hub for market-wide intelligence.
       </div>
       <ul v-else class="intel-list">
         <li v-for="(item, idx) in view.intelligence_feed" :key="`${item.source_id}-${idx}`" class="intel-item">

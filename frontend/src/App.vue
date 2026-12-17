@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import BeginnerDashboard from "./components/BeginnerDashboard.vue";
+import InstrumentSearch from "./components/InstrumentSearch.vue";
 import NewsHubView from "./components/NewsHubView.vue";
 import ProDashboard from "./components/ProDashboard.vue";
 import SidebarNav from "./components/SidebarNav.vue";
 import WatchlistView from "./components/WatchlistView.vue";
 import {
   ApiError,
+  addWatchlistSymbol,
   fetchAnalysis,
   fetchHealth,
   fetchIntelligence,
   fetchMarketView,
+  fetchWatchlist,
   refreshIntelligence,
+  removeWatchlistSymbol,
 } from "./services/apiClient";
 import type {
   AnalysisResponse,
@@ -19,16 +23,18 @@ import type {
   MarketViewResponse,
   NavSection,
   UIMode,
+  WatchlistItemDTO,
 } from "./types/api";
 
-const DEFAULT_WATCHLIST = ["AAPL.US", "0700.HK", "600519.SHG"];
+const QUICK_PICKS = ["AAPL.US", "0700.HK", "600519.SHG"];
 const TOKEN_STORAGE_KEY = "fh_session_api_token";
-const WATCHLIST_STORAGE_KEY = "fh_watchlist_v1";
+// REQ-FH-022: the server Watchlist is the source of truth; this legacy key is uploaded once.
+const LEGACY_WATCHLIST_STORAGE_KEY = "fh_watchlist_v1";
 
-function loadSavedWatchlist(): string[] {
+function readLegacyWatchlist(): string[] {
   try {
-    const raw = localStorage.getItem(WATCHLIST_STORAGE_KEY);
-    if (!raw) return [...DEFAULT_WATCHLIST];
+    const raw = localStorage.getItem(LEGACY_WATCHLIST_STORAGE_KEY);
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       const cleaned = parsed
@@ -39,12 +45,12 @@ function loadSavedWatchlist(): string[] {
   } catch {
     // ignore storage errors
   }
-  return [...DEFAULT_WATCHLIST];
+  return [];
 }
 
-function persistWatchlist(list: string[]) {
+function clearLegacyWatchlist() {
   try {
-    localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(list));
+    localStorage.removeItem(LEGACY_WATCHLIST_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
@@ -56,8 +62,12 @@ const mobileNavOpen = ref(false);
 // REQ-FH-010: Default to UIMode.BEGINNER with one-click toggle to UIMode.PRO
 const mode = ref<UIMode>("beginner");
 const symbol = ref<string>("AAPL.US");
-const customSymbol = ref<string>("AAPL.US");
-const watchlist = ref<string[]>(loadSavedWatchlist());
+const watchlistItems = ref<WatchlistItemDTO[]>([]);
+const watchlist = computed(() => watchlistItems.value.map((i) => i.symbol));
+const watchlistNames = computed<Record<string, string>>(() =>
+  Object.fromEntries(watchlistItems.value.filter((i) => i.name_en).map((i) => [i.symbol, i.name_en as string]))
+);
+const watchlistNotice = ref<string | null>(null);
 const apiToken = ref<string>(sessionStorage.getItem(TOKEN_STORAGE_KEY) ?? "");
 const authRequired = ref<boolean>(false);
 
@@ -80,9 +90,9 @@ let marketController: AbortController | null = null;
 let analysisController: AbortController | null = null;
 
 const SECTION_TITLES: Record<NavSection, string> = {
-  market: "金融产品查询",
-  news: "新闻汇总",
-  watchlist: "我的关注",
+  market: "Markets",
+  news: "News Hub",
+  watchlist: "Watchlist",
 };
 
 const visibleAnalysis = computed(() => {
@@ -107,6 +117,41 @@ async function loadHealthAndNewsCount() {
   }
 }
 
+function describeWatchlistError(err: unknown): string {
+  if (err instanceof ApiError && err.status === 401) {
+    authRequired.value = true;
+  }
+  if (err instanceof ApiError && err.status === 404) {
+    return "Only active NASDAQ catalog instruments can be added to the Watchlist for now.";
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function loadServerWatchlist() {
+  try {
+    let resp = await fetchWatchlist(apiToken.value);
+    const legacy = readLegacyWatchlist();
+    if (resp.count === 0 && legacy.length) {
+      const skipped: string[] = [];
+      for (const sym of legacy) {
+        try {
+          resp = await addWatchlistSymbol(sym, apiToken.value);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) throw err;
+          skipped.push(sym);
+        }
+      }
+      clearLegacyWatchlist();
+      if (skipped.length) {
+        watchlistNotice.value = `Moved your saved Watchlist to the server. Not in the NASDAQ catalog yet, so not added: ${skipped.join(", ")}.`;
+      }
+    }
+    watchlistItems.value = resp.items;
+  } catch (err) {
+    watchlistNotice.value = describeWatchlistError(err);
+  }
+}
+
 function saveTokenAndReload(token: string) {
   const trimmed = token.trim();
   apiToken.value = trimmed;
@@ -117,6 +162,7 @@ function saveTokenAndReload(token: string) {
   }
   authRequired.value = false;
   void loadHealthAndNewsCount();
+  void loadServerWatchlist();
   if (activeSection.value === "market") {
     void loadMarket();
   }
@@ -221,28 +267,35 @@ function openSymbol(sym: string) {
   const cleaned = sym.trim().toUpperCase();
   if (!cleaned) return;
   symbol.value = cleaned;
-  customSymbol.value = cleaned;
   activeSection.value = "market";
   void loadMarket();
 }
 
-function addWatchSymbol(sym: string) {
+async function addWatchSymbol(sym: string) {
   const cleaned = sym.trim().toUpperCase();
   if (!cleaned || watchlist.value.includes(cleaned)) return;
-  watchlist.value = [...watchlist.value, cleaned];
-  persistWatchlist(watchlist.value);
+  watchlistNotice.value = null;
+  try {
+    watchlistItems.value = (await addWatchlistSymbol(cleaned, apiToken.value)).items;
+  } catch (err) {
+    watchlistNotice.value = describeWatchlistError(err);
+  }
 }
 
-function removeWatchSymbol(sym: string) {
-  watchlist.value = watchlist.value.filter((s) => s !== sym);
-  persistWatchlist(watchlist.value);
+async function removeWatchSymbol(sym: string) {
+  watchlistNotice.value = null;
+  try {
+    watchlistItems.value = (await removeWatchlistSymbol(sym, apiToken.value)).items;
+  } catch (err) {
+    watchlistNotice.value = describeWatchlistError(err);
+  }
 }
 
 function toggleWatchSymbol(sym: string) {
   if (watchlist.value.includes(sym)) {
-    removeWatchSymbol(sym);
+    void removeWatchSymbol(sym);
   } else {
-    addWatchSymbol(sym);
+    void addWatchSymbol(sym);
   }
 }
 
@@ -255,6 +308,7 @@ function selectSection(section: NavSection) {
 
 onMounted(() => {
   void loadHealthAndNewsCount();
+  void loadServerWatchlist();
   void loadMarket();
 });
 </script>
@@ -281,7 +335,7 @@ onMounted(() => {
           <button
             type="button"
             class="mobile-menu-btn"
-            aria-label="打开导航菜单"
+            aria-label="Open navigation menu"
             @click="mobileNavOpen = !mobileNavOpen"
           >
             ☰
@@ -290,14 +344,14 @@ onMounted(() => {
         </div>
 
         <div class="controls">
-          <form class="search-form" @submit.prevent="openSymbol(customSymbol)">
-            <input
-              v-model="customSymbol"
-              placeholder="输入标的如 AAPL.US"
-              aria-label="Canonical Symbol"
-            />
-            <button type="submit" class="btn-secondary" :disabled="!customSymbol.trim()">查询</button>
-          </form>
+          <InstrumentSearch
+            :api-token="apiToken"
+            :watchlist="watchlist"
+            id-prefix="topbar-search"
+            @open-symbol="openSymbol"
+            @add-symbol="addWatchSymbol"
+            @auth-required="authRequired = true"
+          />
 
           <button
             v-if="activeSection === 'market'"
@@ -306,21 +360,26 @@ onMounted(() => {
             :aria-pressed="mode === 'pro'"
             @click="toggleMode"
           >
-            切换 {{ mode === "beginner" ? "Pro View" : "Beginner View" }}
+            Switch to {{ mode === "beginner" ? "Pro View" : "Beginner View" }}
           </button>
         </div>
       </header>
 
       <main class="main-content">
         <div v-if="authRequired" class="error-banner" role="alert">
-          <strong>需要认证 (401)：</strong> 请在左下角「连接与 Token 设置」中输入 API Token 并点击保存。
+          <strong>Authentication required (401):</strong> enter an API token under "Connection &amp; Token Settings" at the bottom left and click Save.
+        </div>
+
+        <div v-if="watchlistNotice" class="watchlist-notice" role="status">
+          {{ watchlistNotice }}
+          <button type="button" class="link-btn" @click="watchlistNotice = null">Dismiss</button>
         </div>
 
         <template v-if="activeSection === 'market'">
           <div class="quick-bar">
-            <span class="muted">快捷标的：</span>
+            <span class="muted">Quick picks:</span>
             <button
-              v-for="preset in watchlist.length ? watchlist : DEFAULT_WATCHLIST"
+              v-for="preset in watchlist.length ? watchlist : QUICK_PICKS"
               :key="preset"
               type="button"
               class="chip"
@@ -333,10 +392,10 @@ onMounted(() => {
           </div>
 
           <div v-if="errorMsg && !authRequired" class="error-banner" role="alert">
-            <strong>无法加载行情数据：</strong> {{ errorMsg }}
+            <strong>Could not load market data:</strong> {{ errorMsg }}
           </div>
           <div v-else-if="loading" class="loading-box" aria-live="polite" aria-busy="true">
-            正在加载 {{ symbol }} ({{ mode }} 模式)...
+            Loading {{ symbol }} ({{ mode }} mode)...
           </div>
 
           <template v-else-if="viewData">
@@ -376,6 +435,7 @@ onMounted(() => {
         <WatchlistView
           v-else
           :watchlist="watchlist"
+          :names="watchlistNames"
           :api-token="apiToken"
           @open-symbol="openSymbol"
           @add-symbol="addWatchSymbol"

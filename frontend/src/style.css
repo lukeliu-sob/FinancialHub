@@ -956,3 +956,145 @@ body {
     width: 100%;
   }
 }
+
+/* REQ-FH-021 instrument search combobox */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.instrument-search {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
+.instrument-search-input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.875rem;
+}
+
+.instrument-search-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.instrument-search-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.instrument-search-option {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    "code name btn"
+    "meta meta btn";
+  column-gap: 0.6rem;
+  align-items: center;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.instrument-search-option.active {
+  background: var(--accent-soft);
+}
+
+.instrument-code {
+  grid-area: code;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.instrument-name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instrument-meta {
+  grid-area: meta;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.instrument-watch-btn {
+  grid-area: btn;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.instrument-watch-btn:disabled {
+  color: var(--watch);
+  cursor: default;
+}
+
+.instrument-search-empty {
+  padding: 0.5rem 0.6rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.watchlist-notice {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.875rem;
+}
+
+/* REQ-FH-023 Focus Items */
+.focus-panel .panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.focus-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.focus-why {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+}
+
+.watchlist-name {
+  display: block;
+  font-size: 0.78rem;
+}

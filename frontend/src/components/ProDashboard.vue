@@ -58,17 +58,17 @@ const recentBars = computed(() => [...props.view.bars].reverse().slice(0, 15));
             :class="{ active: isWatched }"
             @click="emit('toggle-watch', view.symbol)"
           >
-            {{ isWatched ? "★ 已关注" : "☆ 加入关注" }}
+            {{ isWatched ? "★ Watching" : "☆ Add to Watchlist" }}
           </button>
         </div>
         <h2>{{ view.symbol }}</h2>
         <p class="plain-summary">
-          完整 OHLCV 历史数据、本地技术指标（SMA-20 / RSI-14 / 年化波动率）与分层情报视图。
+          Full OHLCV history, local technical indicators (SMA-20 / RSI-14 / annualized volatility) and tiered intelligence.
         </p>
       </div>
       <div class="price-box" v-if="view.latest_price !== null">
         <div class="price-value">{{ view.latest_price.toFixed(2) }}</div>
-        <div class="muted">最新收盘</div>
+        <div class="muted">Latest close</div>
       </div>
     </div>
 
@@ -147,7 +147,7 @@ const recentBars = computed(() => [...props.view.bars].reverse().slice(0, 15));
 
     <div class="panel">
       <div class="panel-header">
-        <h3>个股相关情报 (T1 / T2 / T3)</h3>
+        <h3>Related intelligence (T1 / T2 / T3)</h3>
         <div class="panel-actions">
           <button
             type="button"
@@ -155,9 +155,9 @@ const recentBars = computed(() => [...props.view.bars].reverse().slice(0, 15));
             :disabled="refreshingNews"
             @click="emit('refresh-symbol-news', view.symbol)"
           >
-            {{ refreshingNews ? "抓取中..." : "抓取该股新闻" }}
+            {{ refreshingNews ? "Fetching..." : "Fetch news for this symbol" }}
           </button>
-          <button type="button" class="link-btn" @click="emit('open-news-hub')">查看全市场新闻 →</button>
+          <button type="button" class="link-btn" @click="emit('open-news-hub')">View all market news →</button>
         </div>
       </div>
       <ul v-if="view.intelligence_feed.length" class="intel-list">
@@ -181,7 +181,7 @@ const recentBars = computed(() => [...props.view.bars].reverse().slice(0, 15));
         </li>
       </ul>
       <p v-else class="muted">
-        暂无与 {{ view.symbol }} 直接关联的缓存新闻。可点击「抓取该股新闻」立即拉取，或前往「新闻汇总」浏览全市场情报。
+        No cached news linked to {{ view.symbol }} yet. Click "Fetch news for this symbol" to pull it now, or open the News Hub for market-wide intelligence.
       </p>
     </div>
   </section>

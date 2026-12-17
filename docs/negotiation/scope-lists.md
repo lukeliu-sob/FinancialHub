@@ -20,3 +20,11 @@
 - Automated live trade execution / brokerage order routing (quant interfaces are read/export-only).
 - Multi-tenant SaaS billing, user registration, or enterprise RBAC (single-owner auth is sufficient for now).
 - High-frequency microsecond tick storage (real-time streaming aggregates to 1-minute/daily bars for persistence).
+
+## Proposed Additions (2026-12-17, pending approval of REQ-FH-019..023)
+- Must Do: complete NASDAQ Instrument Catalog with English search, extensible to HKEX and other exchanges.
+- Must Do: server-persisted Watchlist shared by the UI and the resident worker.
+- Must Do: English-only code, UI and documentation (REQ-FH-019).
+- Should Do: deterministic, explainable Focus Items ranking news against the Watchlist without an LLM.
+- Later: indices and main continuous futures contracts (no specific expiries).
+
