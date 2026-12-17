@@ -1,0 +1,14 @@
+req_id,component,verification,monitor
+REQ-FH-001,backend/quant/exporter.py,tests/offline/boundary/test_as_of_cutoff.py,none
+REQ-FH-002,backend/ai/gateway.py,tests/offline/adversarial/test_llm_fail_closed.py,none
+REQ-FH-003,backend/ai/guardrails.py,tests/offline/adversarial/test_prompt_injection_guard.py,none
+REQ-FH-004,backend/api/middleware.py,tests/offline/unit/test_disclaimer_middleware.py,none
+REQ-FH-005,backend/storage/market_store.py,tests/offline/unit/test_read_through_market_store.py,none
+REQ-FH-006,backend/providers/news/pipeline.py,tests/offline/unit/test_intelligence_pipeline.py,none
+REQ-FH-007,backend/api/auth.py,tests/offline/adversarial/test_auth_and_rate_limit.py,none
+REQ-FH-008,backend/providers/market/registry.py,tests/offline/unit/test_market_providers_and_indicators.py,none
+REQ-FH-009,backend/providers/news/collectors.py,tests/offline/unit/test_wave1_intelligence_collectors.py,none
+REQ-FH-010,backend/api/view_models.py,tests/offline/unit/test_view_models.py,none
+REQ-FH-011,scripts/gate.py,tests/offline/adversarial/test_gate_spec_authority.py,none
+REQ-FH-012,scripts/gate.py,tests/offline/adversarial/test_gate_secret_scan.py,none
+REQ-FH-013,scripts/gate.py,tests/offline/adversarial/test_gate_anti_hollow_tests.py,none

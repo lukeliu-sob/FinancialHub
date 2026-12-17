@@ -1,0 +1,20 @@
+# Invariant Enforcement Map
+
+Every `type: invariant` entry in `spec/requirements.yaml` must be enforced in deterministic Python code, never solely in prompts or configuration.
+
+## Type A — Development-Time Invariants (AI Coding Agent Governance)
+
+| Req ID | Invariant Summary | Deterministic Enforcement Point | Verification |
+|---|---|---|---|
+| `REQ-FH-011` | No self-approval by AI, no approval fields on `proposed`, no `deprecated`/`retired` dependencies | `scripts/gate.py` (`validate_spec`) | `tests/offline/adversarial/test_gate_spec_authority.py` |
+| `REQ-FH-012` | Zero hardcoded secrets / `.env` value leaks in repo + `.env` excluded in `.gitignore` | `scripts/gate.py` (`scan_secrets`) | `tests/offline/adversarial/test_gate_secret_scan.py` |
+| `REQ-FH-013` | Every `implemented` REQ has existing component & non-hollow tests (AST assertion check) | `scripts/gate.py` (`validate_implemented_and_tests`) | `tests/offline/adversarial/test_gate_anti_hollow_tests.py` |
+
+## Type B — Runtime Invariants (System & Embedded LLM Governance)
+
+| Req ID | Invariant Summary | Deterministic Enforcement Point | Verification |
+|---|---|---|---|
+| `REQ-FH-001` | Zero look-ahead bias in quant exports (`<= as_of_ts`) | `backend/quant/exporter.py` SQL `WHERE` predicate + post-query assertion | `tests/offline/boundary/test_as_of_cutoff.py` (`-1s`, `0s`, `+1s`) |
+| `REQ-FH-002` | Fail-Closed when LLM disabled, unreachable, or invalid output | `backend/ai/gateway.py` + Pydantic response validator returning `FailClosedResponse` | `tests/offline/adversarial/test_llm_fail_closed.py` |
+| `REQ-FH-003` | Untrusted text isolation + tool whitelist against prompt injection | `backend/ai/guardrails.py` (`UntrustedTextEnvelope` + strict tool allowlist) | `tests/offline/adversarial/test_prompt_injection_guard.py` |
+| `REQ-FH-004` | Mandatory disclaimer & UTC timestamp on analysis/forecast responses | `backend/api/middleware.py` deterministic response envelope | `tests/offline/unit/test_disclaimer_middleware.py` |

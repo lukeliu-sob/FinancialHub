@@ -1,0 +1,370 @@
+version: "0.1.0"
+requirements:
+  # =========================================================================
+  # DEVELOPMENT-TIME INVARIANTS (Type A: AI Coding Agent Governance)
+  # Enforced deterministically by scripts/gate.py
+  # =========================================================================
+  - id: REQ-FH-011
+    type: invariant
+    priority: must
+    statement: "No status: proposed requirement carries non-null approved_by or approved_at, no requirement carries an AI/bot identifier in approved_by, and no active requirement depends_on a deprecated or retired ID."
+    fit_criterion:
+      metric: "spec_authority_violation_count"
+      threshold: "== 0 enforced by scripts/gate.py"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_gate_spec_authority.py
+    source:
+      - "user-request:2026-12-17#type-a-coding-agent-invariants"
+      - "AGENTS.md"
+    obligation_ref: []
+    rationale: "Prevents AI coding agents from self-approving requirements, bypassing human review, or building on deprecated specifications."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/adversarial/test_gate_spec_authority.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-012
+    type: invariant
+    priority: must
+    statement: "No source, spec, test, or documentation file in the repository contains hardcoded API keys or live .env secret values, and .gitignore explicitly excludes .env."
+    fit_criterion:
+      metric: "secret_leak_or_unignored_env_count"
+      threshold: "== 0 enforced by scripts/gate.py"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_gate_secret_scan.py
+    source:
+      - "user-request:2026-12-17#type-a-coding-agent-invariants"
+      - "AGENTS.md"
+    obligation_ref: []
+    rationale: "Prevents AI coding agents from accidentally hardcoding or leaking private credentials into version-controlled files."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/adversarial/test_gate_secret_scan.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-013
+    type: invariant
+    priority: must
+    statement: "Every status: implemented requirement maps to an existing component file in spec/trace-matrix.csv and at least one existing test file in fit_criterion.test_refs where every test function contains substantive non-trivial assertions."
+    fit_criterion:
+      metric: "hollow_test_or_missing_trace_target_count"
+      threshold: "== 0 enforced by scripts/gate.py AST check"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_gate_anti_hollow_tests.py
+    source:
+      - "user-request:2026-12-17#type-a-coding-agent-invariants"
+      - "AGENTS.md"
+    obligation_ref: []
+    rationale: "Prevents AI coding agents from generating hollow tests (pass / assert True) or claiming implementation without verifiable code and test traceability."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on:
+      - REQ-FH-011
+    regression_scope:
+      - tests/offline/adversarial/test_gate_anti_hollow_tests.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  # =========================================================================
+  # RUNTIME INVARIANTS (Type B: System & Embedded LLM Governance)
+  # Enforced in deterministic backend code; never in prompts/config
+  # =========================================================================
+  - id: REQ-FH-001
+    type: invariant
+    priority: must
+    statement: "Every quant dataset export filtered by As-Of Timestamp returns zero records with bar_timestamp or published_at strictly greater than as_of_ts."
+    fit_criterion:
+      metric: "look_ahead_leak_count"
+      threshold: "== 0 (verified at as_of_ts - 1s, as_of_ts, as_of_ts + 1s)"
+      method: boundary_test
+      test_refs:
+        - tests/offline/boundary/test_as_of_cutoff.py
+    source:
+      - "user-request:2026-12-17#quant-interface"
+      - "spec/adr/003-provider-ingestion-and-credibility-tiers.md"
+    obligation_ref: []
+    rationale: "Prevents look-ahead bias in downstream quantitative model training and backtesting."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/boundary/test_as_of_cutoff.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-002
+    type: invariant
+    priority: must
+    statement: "When LLM_ENABLED is false, the LLM Gateway is unreachable, or LLM output fails Pydantic schema or numeric grounding validation, the backend returns a deterministic FailClosedResponse without crashing or fabricating financial numbers."
+    fit_criterion:
+      metric: "ungrounded_or_unhandled_llm_failure_count"
+      threshold: "== 0"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_llm_fail_closed.py
+    source:
+      - "user-request:2026-12-17#llm-local-fallback"
+      - "spec/adr/002-llm-openai-compatible-and-fail-safe.md"
+    obligation_ref: []
+    rationale: "Guarantees core financial queries work without a local GPU and prevents LLM hallucinations from reaching end users."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/adversarial/test_llm_fail_closed.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-003
+    type: invariant
+    priority: must
+    statement: "All externally ingested IntelligenceItem raw_text passes through UntrustedTextEnvelope isolation before prompt construction, and deterministic post-validation rejects any LLM tool call or response that violates the allowed tool whitelist or output schema."
+    fit_criterion:
+      metric: "prompt_injection_escape_count"
+      threshold: "== 0 on adversarial injection suite"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_prompt_injection_guard.py
+    source:
+      - "user-request:2026-12-17#crawlers-and-social-media"
+      - "docs/architecture/misuse-cases.md"
+    obligation_ref: []
+    rationale: "Scraped news and social media posts are untrusted inputs capable of carrying indirect prompt injection payloads."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on:
+      - REQ-FH-002
+    regression_scope:
+      - tests/offline/adversarial/test_prompt_injection_guard.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-004
+    type: invariant
+    priority: must
+    statement: "Every market analysis, news impact assessment, or trend forecast response appends a deterministic non-investment-advice disclaimer and UTC data timestamp in backend middleware, independent of LLM prompt wording."
+    fit_criterion:
+      metric: "responses_missing_disclaimer_or_timestamp"
+      threshold: "== 0"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_disclaimer_middleware.py
+    source:
+      - "user-request:2026-12-17#beginner-ui-and-forecast"
+      - "docs/architecture/invariant-enforcement.md"
+    obligation_ref: []
+    rationale: "Protects non-finance users from treating automated summaries or experimental forecasts as guaranteed investment advice."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/unit/test_disclaimer_middleware.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  # =========================================================================
+  # CORE FUNCTIONAL & ARCHITECTURAL REQUIREMENTS (Drafted for Human Approval)
+  # =========================================================================
+  - id: REQ-FH-005
+    type: functional
+    priority: must
+    statement: "Querying OHLCVBar history for a CanonicalSymbol across US, HK, and CN markets uses ReadThroughPersistence to serve cached database records and automatically persist newly fetched MarketProvider data."
+    fit_criterion:
+      metric: "cache_hit_after_first_fetch_rate"
+      threshold: "== 1.0 with zero duplicate (symbol, bar_timestamp) rows"
+      method: integration_test
+      test_refs:
+        - tests/offline/unit/test_read_through_market_store.py
+    source:
+      - "user-request:2026-12-17#multi-market-local-db"
+      - "spec/adr/001-tech-stack-and-deployment.md"
+    obligation_ref: []
+    rationale: "Automatically builds a local historical database on demand while minimizing redundant external API calls."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/unit/test_read_through_market_store.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-006
+    type: functional
+    priority: must
+    statement: "Every IntelligenceCollector normalizes ingested items into IntelligenceItem with a mandatory CredibilityTier, UTC published_at, UTC ingested_at, and content_hash deduplication, isolating single-collector failures from other collectors."
+    fit_criterion:
+      metric: "duplicate_content_hash_count_and_cascade_failures"
+      threshold: "== 0 duplicates and == 0 cross-collector crashes"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_intelligence_pipeline.py
+    source:
+      - "user-request:2026-12-17#crawler-provider-layer"
+      - "spec/adr/003-provider-ingestion-and-credibility-tiers.md"
+    obligation_ref: []
+    rationale: "Allows adding open-source databases, RSS feeds, crawlers, and social media sources without coupling or destabilizing the core platform."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/unit/test_intelligence_pipeline.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-007
+    type: security
+    priority: must
+    statement: "When AUTH_ENABLED is true for cloud deployment, all non-health API routes reject unauthenticated requests with HTTP 401 and enforce per-client rate limiting."
+    fit_criterion:
+      metric: "unauthenticated_protected_route_200_count"
+      threshold: "== 0"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_auth_and_rate_limit.py
+    source:
+      - "user-request:2026-12-17#cloud-always-on"
+      - "spec/adr/001-tech-stack-and-deployment.md"
+    obligation_ref: []
+    rationale: "Prevents unauthorized public callers from exhausting external API quotas or triggering resource-intensive crawlers on a cloud host."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on: []
+    regression_scope:
+      - tests/offline/adversarial/test_auth_and_rate_limit.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-008
+    type: functional
+    priority: must
+    statement: "The market engine combines EODHD OHLCV and corporate actions with SEC EDGAR (US fundamentals), AKShare (CN/HK fundamentals and Chinese metadata), FRED/World Bank (macro), and deterministic local technical indicators in backend/core/, degrading gracefully when an optional provider is unconfigured."
+    fit_criterion:
+      metric: "indicator_accuracy_and_optional_provider_degradation_pass_rate"
+      threshold: "== 1.0 across offline unit and mock-provider tests"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_market_providers_and_indicators.py
+    source:
+      - "docs/research/data-sources-2026-12.md"
+      - "spec/adr/004-data-source-selection.md"
+    obligation_ref: []
+    rationale: "Covers US, HK, and CN markets plus fundamentals and macro indicators without requiring higher EODHD subscription tiers."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on:
+      - REQ-FH-005
+    regression_scope:
+      - tests/offline/unit/test_market_providers_and_indicators.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-009
+    type: functional
+    priority: must
+    statement: "Wave 1 IntelligenceCollector plugins ingest Fed/ECB RSS (T1_OFFICIAL), EODHD News, Sina 7x24 wire, and curated global RSS (T2_MEDIA), plus Hacker News Algolia and Zhihu Open Platform CLI/API (T3_SOCIAL), enforcing per-source rate limits and circuit breaking."
+    fit_criterion:
+      metric: "collector_normalization_and_circuit_breaker_pass_rate"
+      threshold: "== 1.0 with valid CredibilityTier and UTC timestamps on all mocked payloads"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_wave1_intelligence_collectors.py
+    source:
+      - "user-request:2026-12-17#zhihu-social-and-wave1-sources"
+      - "spec/adr/004-data-source-selection.md"
+    obligation_ref: []
+    rationale: "Provides balanced bilingual economic, political, and social intelligence across T1/T2/T3 tiers without fragile anti-bot scraping."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on:
+      - REQ-FH-006
+    regression_scope:
+      - tests/offline/unit/test_wave1_intelligence_collectors.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-010
+    type: functional
+    priority: must
+    statement: "The Vue 3 frontend defaults to Beginner View (UIMode.BEGINNER) displaying plain-language financial health cards and explicit CredibilityTier badges (T1/T2/T3), with a one-click toggle to Pro View (UIMode.PRO)."
+    fit_criterion:
+      metric: "beginner_and_pro_view_contract_pass_rate"
+      threshold: "== 1.0 on API view-model and UI mode toggle checks"
+      method: integration_test
+      test_refs:
+        - tests/offline/unit/test_view_models.py
+    source:
+      - "user-request:2026-12-17#beginner-friendly-vue-ui"
+      - "spec/adr/001-tech-stack-and-deployment.md"
+    obligation_ref: []
+    rationale: "Enables users with zero financial background to interpret market metrics and news credibility accurately while preserving depth for advanced analysis."
+    owner: "project-owner"
+    origin: ai-drafted
+    approved_by: "project-owner"
+    approved_at: "2026-12-17"
+    status: approved
+    depends_on:
+      - REQ-FH-004
+      - REQ-FH-005
+      - REQ-FH-006
+    regression_scope:
+      - tests/offline/unit/test_view_models.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null

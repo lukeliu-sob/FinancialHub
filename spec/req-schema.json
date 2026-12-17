@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://financialhub.local/spec/req-schema.json",
+  "title": "FinancialHub Requirements Register Schema",
+  "type": "object",
+  "required": ["version", "requirements"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "string", "minLength": 1 },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "priority",
+          "statement",
+          "fit_criterion",
+          "source",
+          "obligation_ref",
+          "rationale",
+          "owner",
+          "origin",
+          "approved_by",
+          "approved_at",
+          "status",
+          "depends_on",
+          "regression_scope",
+          "superseded_by",
+          "deprecated_reason",
+          "deprecated_date"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^REQ-FH-[0-9]{3,}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "functional",
+              "invariant",
+              "quality",
+              "governance",
+              "security",
+              "performance",
+              "cost"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["must", "should", "could", "wont"]
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 10
+          },
+          "fit_criterion": {
+            "type": "object",
+            "required": ["metric", "threshold", "method", "test_refs"],
+            "additionalProperties": false,
+            "properties": {
+              "metric": { "type": "string", "minLength": 1 },
+              "threshold": { "type": "string", "minLength": 1 },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "unit_test",
+                  "integration_test",
+                  "boundary_test",
+                  "adversarial_test",
+                  "eval_set",
+                  "runtime_monitor"
+                ]
+              },
+              "test_refs": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          },
+          "source": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "obligation_ref": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "rationale": { "type": "string", "minLength": 5 },
+          "owner": { "type": "string", "minLength": 1 },
+          "origin": {
+            "type": "string",
+            "enum": ["ai-drafted", "human"]
+          },
+          "approved_by": {
+            "type": ["string", "null"]
+          },
+          "approved_at": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["proposed", "approved", "implemented", "deprecated", "retired"]
+          },
+          "depends_on": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "regression_scope": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "superseded_by": {
+            "type": ["string", "null"]
+          },
+          "deprecated_reason": {
+            "type": ["string", "null"]
+          },
+          "deprecated_date": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": { "enum": ["approved", "implemented", "deprecated", "retired"] }
+              }
+            },
+            "then": {
+              "properties": {
+                "approved_by": { "type": "string", "minLength": 1 },
+                "approved_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "status": { "const": "deprecated" } }
+            },
+            "then": {
+              "properties": {
+                "superseded_by": { "type": "string", "minLength": 1 },
+                "deprecated_reason": { "type": "string", "minLength": 1 },
+                "deprecated_date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
