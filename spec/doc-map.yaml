@@ -48,6 +48,10 @@ rules:
     code: ["scripts/gate.py", "scripts/spec_query.py", "scripts/gen_docs.py"]
     docs: ["docs/architecture/invariant-enforcement.md", "AGENTS.md"]
 
+  - name: ci-workflows
+    code: [".github/**", ".githooks/**"]
+    docs: ["README.md", "docs/architecture/invariant-enforcement.md"]
+
   - name: spec-register
     code: ["spec/requirements.yaml"]
     docs: ["docs/ai-use-log.yaml", "spec/trace-matrix.csv"]

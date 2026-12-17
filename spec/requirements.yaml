@@ -484,3 +484,33 @@ requirements:
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null
+
+  - id: REQ-FH-018
+    type: security
+    priority: must
+    statement: "No GET route of the API triggers Intelligence Collector ingestion; on-demand ingestion runs only through POST /api/v1/intelligence/refresh, and that route rejects more than 6 refresh requests per client within any 60-second window with HTTP 429 and Retry-After, independent of AUTH_ENABLED."
+    fit_criterion:
+      metric: "get_triggered_ingestion_count_and_refresh_burst_rejections"
+      threshold: "0 collector runs from any GET route; 7th refresh request within 60 s returns 429"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_intelligence_refresh_guard.py
+    source:
+      - "agent-review:2026-12-17#m3.5-dashboard-review-finding-3"
+      - "docs/architecture/dashboard-and-intelligence-refresh-plan.md#2.3"
+    obligation_ref: []
+    rationale: "GET /api/v1/market/{symbol}?refresh_news=true currently fans out to every collector from a GET, which caches, prefetchers, crawlers and link previews can trigger, and the auth middleware rate-limits only when AUTH_ENABLED is true. Each refresh makes outbound calls to rate-limited third-party sources (EODHD quota, Zhihu), so unbounded triggering risks quota exhaustion and upstream bans. Implementation implies removing refresh_news from the market route and having the frontend 'fetch news for this symbol' button call POST /api/v1/intelligence/refresh then reload the view. The limit of 6 per 60 s is a draft value for the owner to confirm."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: null
+    approved_at: null
+    status: proposed
+    depends_on:
+      - REQ-FH-007
+      - REQ-FH-016
+    regression_scope:
+      - tests/offline/adversarial/test_intelligence_refresh_guard.py
+      - tests/offline/unit/test_intelligence_api.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null

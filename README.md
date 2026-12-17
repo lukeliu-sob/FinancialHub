@@ -112,6 +112,7 @@ Generated from `backend.api.app.create_app()` by `python scripts/gen_docs.py` (R
   python scripts/gate.py --docs                 # documentation sync only (REQ-FH-014, REQ-FH-017)
   python scripts/gen_docs.py                    # regenerate README endpoint table & .env.example keys (REQ-FH-017)
   ```
+- CI (`.github/workflows/governance-gate.yml`) runs the same gate on every pull request (`--base origin/<target>`) and push to `main`, plus the frontend build, so skipping local hooks with `--no-verify` is still caught.
 - Enable the git hook once per clone so commits that change mapped code without its docs are rejected (waive with a `Docs-Impact: none - <reason>` commit trailer):
   ```bash
   git config core.hooksPath .githooks
