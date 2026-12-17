@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from sqlalchemy import select
 
 from backend.core.config import Settings
 from backend.core.models import CredibilityTier, IntelligenceItem
-from backend.providers.base import BaseIntelligenceCollector, ProviderUnavailableError
+from backend.providers.base import BaseIntelligenceCollector
 from backend.storage.database import DatabaseManager, IntelligenceItemORM
 
 
@@ -56,42 +57,41 @@ class IntelligencePipeline:
         self.db = db
         self.collectors = list(collectors)
 
+    async def _run_collector(
+        self, collector: BaseIntelligenceCollector, query: str | None, limit_per_source: int
+    ) -> tuple[CollectorRunReport, list[IntelligenceItem]]:
+        """Fetch one source; any failure is contained in its own report (REQ-FH-006)."""
+        if collector.circuit_breaker.is_open:
+            return (
+                CollectorRunReport(
+                    source_id=collector.source_id,
+                    status="skipped_circuit_open",
+                    error="Circuit breaker is open",
+                ),
+                [],
+            )
+        try:
+            await collector.rate_limiter.acquire()
+            items = await collector.collect(query=query, limit=limit_per_source)
+            collector.circuit_breaker.record_success()
+            return CollectorRunReport(source_id=collector.source_id, status="ok", fetched_count=len(items)), items
+        except Exception as exc:
+            collector.circuit_breaker.record_failure()
+            return (
+                CollectorRunReport(source_id=collector.source_id, status="failed", error=_sanitize_error(exc)),
+                [],
+            )
+
     async def run_once(self, query: str | None = None, limit_per_source: int = 20) -> PipelineRunSummary:
+        """Fetch every source concurrently, then persist once in collector order (deterministic dedup)."""
         summary = PipelineRunSummary()
+        results = await asyncio.gather(
+            *(self._run_collector(c, query, limit_per_source) for c in self.collectors)
+        )
         collected_batch: list[IntelligenceItem] = []
-
-        for collector in self.collectors:
-            if collector.circuit_breaker.is_open:
-                summary.reports.append(
-                    CollectorRunReport(
-                        source_id=collector.source_id,
-                        status="skipped_circuit_open",
-                        error="Circuit breaker is open",
-                    )
-                )
-                continue
-
-            try:
-                await collector.rate_limiter.acquire()
-                items = await collector.collect(query=query, limit=limit_per_source)
-                collector.circuit_breaker.record_success()
-                collected_batch.extend(items)
-                summary.reports.append(
-                    CollectorRunReport(
-                        source_id=collector.source_id,
-                        status="ok",
-                        fetched_count=len(items),
-                    )
-                )
-            except (ProviderUnavailableError, Exception) as exc:
-                collector.circuit_breaker.record_failure()
-                summary.reports.append(
-                    CollectorRunReport(
-                        source_id=collector.source_id,
-                        status="failed",
-                        error=_sanitize_error(exc),
-                    )
-                )
+        for report, items in results:
+            summary.reports.append(report)
+            collected_batch.extend(items)
 
         persisted, dupes, per_source_persisted = await self._persist_items_with_counts(collected_batch)
         for report in summary.reports:

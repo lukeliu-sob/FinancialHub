@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -248,5 +249,59 @@ async def test_pipeline_report_populates_per_collector_persisted_count() -> None
         assert summary.items_persisted == 2
         assert summary.reports[0].fetched_count == 2
         assert summary.reports[0].persisted_count == 2
+    finally:
+        await db.close()
+
+
+class _BarrierCollector(BaseIntelligenceCollector):
+    """Finishes only after every collector has started: deadlocks if the pipeline runs them one by one."""
+
+    def __init__(self, source_id: str, started: list[str], expected: int, gate: asyncio.Event, fail: bool = False) -> None:
+        super().__init__(rate_limiter=RateLimiter(min_interval_seconds=0), circuit_breaker=CircuitBreaker())
+        self.source_id = source_id
+        self.source_type = "rss"
+        self.credibility_tier = CredibilityTier.T2_MEDIA
+        self._started = started
+        self._expected = expected
+        self._gate = gate
+        self._fail = fail
+
+    async def collect(self, query: str | None = None, limit: int = 20) -> list[IntelligenceItem]:
+        self._started.append(self.source_id)
+        if len(self._started) == self._expected:
+            self._gate.set()
+        await asyncio.wait_for(self._gate.wait(), timeout=2.0)
+        if self._fail:
+            raise ProviderUnavailableError("upstream down https://x/api?api_token=topsecret")
+        return [
+            IntelligenceItem(
+                source_id=self.source_id,
+                source_type="rss",
+                credibility_tier=CredibilityTier.T2_MEDIA,
+                title=f"{self.source_id} headline",
+                url=f"https://example.com/{self.source_id}",
+                published_at=datetime(2026, 12, 17, tzinfo=timezone.utc),
+            )
+        ]
+
+
+@pytest.mark.asyncio
+async def test_pipeline_fetches_sources_concurrently_and_keeps_isolation_and_order() -> None:
+    db = DatabaseManager("sqlite+aiosqlite:///:memory:")
+    await db.init_db()
+    try:
+        started: list[str] = []
+        gate = asyncio.Event()
+        ids = ["src_a", "src_b", "src_fail", "src_c"]
+        collectors = [_BarrierCollector(i, started, len(ids), gate, fail=(i == "src_fail")) for i in ids]
+        summary = await IntelligencePipeline(db, collectors).run_once()
+
+        assert sorted(started) == sorted(ids)  # all started before any could finish
+        assert [r.source_id for r in summary.reports] == ids  # reports keep collector order
+        statuses = {r.source_id: r.status for r in summary.reports}
+        assert statuses == {"src_a": "ok", "src_b": "ok", "src_fail": "failed", "src_c": "ok"}
+        failed = next(r for r in summary.reports if r.status == "failed")
+        assert "topsecret" not in (failed.error or "")
+        assert summary.items_persisted == 3
     finally:
         await db.close()

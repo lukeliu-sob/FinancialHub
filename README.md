@@ -19,6 +19,8 @@ Personal-first, cloud-ready financial data, multi-source intelligence, and quant
 ```bash
 cp .env.example .env
 # Edit .env and fill in EODHD_API_KEY (and optional FRED_API_KEY / ZHIHU_ACCESS_SECRET).
+# Zhihu is called over its HTTP API, so no Zhihu CLI is needed; the app reads the Access Secret
+# from ZHIHU_ACCESS_SECRET only (not from the zhihu-cli keychain entry).
 # Keep AUTH_ENABLED=false and LLM_ENABLED=false for zero-GPU local mode.
 ```
 

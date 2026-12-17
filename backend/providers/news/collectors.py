@@ -5,14 +5,13 @@ Collectors:
 - EODHDNewsCollector: US/global financial news + sentiment (T2_MEDIA)
 - Sina7x24Collector: Real-time Chinese financial/policy wire (T2_MEDIA)
 - HackerNewsCollector: Algolia API tech/AI/macro discussions (T3_SOCIAL)
-- ZhihuOpenPlatformCollector: Official Zhihu CLI/API viewpoints & hotspots (T3_SOCIAL)
+- ZhihuOpenPlatformCollector: Official Zhihu Open Platform HTTP API viewpoints & hotspots (T3_SOCIAL)
 """
 
 from __future__ import annotations
 
-import asyncio
-import json
-import os
+import re
+import time
 from calendar import timegm
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -30,6 +29,15 @@ from backend.providers.base import (
 )
 
 CST_TZ = timezone(timedelta(hours=8))
+# Feeds such as CNBC answer 403 to the default "python-httpx" agent; identify the app honestly
+# (not as a browser), as RSS readers conventionally do.
+RSS_USER_AGENT = "FinancialHub/0.1 (RSS reader)"
+_HIGHLIGHT_RE = re.compile(r"</?em>", re.IGNORECASE)
+
+
+def _strip_highlight(text: str) -> str:
+    """Zhihu search marks query hits with <em> tags."""
+    return _HIGHLIGHT_RE.sub("", text)
 
 
 def _parse_datetime_utc(raw: str | None) -> datetime:
@@ -78,13 +86,14 @@ class RSSIntelligenceCollector(BaseIntelligenceCollector):
     async def collect(self, query: str | None = None, limit: int = 20) -> list[IntelligenceItem]:
         if limit <= 0:
             return []
+        headers = {"User-Agent": RSS_USER_AGENT}
         if self._client is not None:
-            resp = await self._client.get(self.feed_url)
+            resp = await self._client.get(self.feed_url, headers=headers)
             resp.raise_for_status()
             xml_text = resp.text
         else:
             async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-                resp = await client.get(self.feed_url)
+                resp = await client.get(self.feed_url, headers=headers)
                 resp.raise_for_status()
                 xml_text = resp.text
 
@@ -324,87 +333,151 @@ class HackerNewsCollector(BaseIntelligenceCollector):
 
 
 class ZhihuOpenPlatformCollector(BaseIntelligenceCollector):
-    """Zhihu Open Platform collector via official CLI or injected runner (T3_SOCIAL)."""
+    """Zhihu Open Platform collector over the official HTTP API (T3_SOCIAL, REQ-FH-009).
+
+    Calls https://developer.zhihu.com/api/v1/content directly with
+    "Authorization: Bearer <ZHIHU_ACCESS_SECRET>" and "X-Request-Timestamp", so no Zhihu CLI
+    binary is needed (the CLI only ships for Windows and macOS, not the Linux containers).
+
+    Daily quotas on the invitation tier: hot_list 100 calls, zhihu_search 5,000 calls, shared by
+    every Access Secret of the account. The collector therefore skips (returns no items, no error)
+    a hot-list call made less than hot_min_interval_seconds after the previous one, and stops
+    searching once search_daily_budget calls were made in the current UTC day.
+    """
 
     source_id = "zhihu_open"
     source_type = "social"
     credibility_tier = CredibilityTier.T3_SOCIAL
+    base_url = "https://developer.zhihu.com/api/v1/content"
+
+    HOT_MAX_LIMIT = 30
+    SEARCH_MAX_COUNT = 10
+    # API error codes documented by the Zhihu Open Platform.
+    ERROR_CODES = {20001: "authentication failed", 30001: "rate limited", 90001: "internal error"}
 
     def __init__(
         self,
         *,
-        cli_path: str = "",
         access_secret: str = "",
-        runner: Callable[[list[str]], dict[str, Any]] | None = None,
+        client: httpx.AsyncClient | None = None,
         rate_limiter: RateLimiter | None = None,
         circuit_breaker: CircuitBreaker | None = None,
+        hot_min_interval_seconds: float = 1800.0,
+        search_daily_budget: int = 2000,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         super().__init__(rate_limiter=rate_limiter, circuit_breaker=circuit_breaker)
-        self.cli_path = cli_path.strip()
         self.access_secret = access_secret.strip()
-        self._runner = runner
+        self._client = client
+        self.hot_min_interval_seconds = hot_min_interval_seconds
+        self.search_daily_budget = search_daily_budget
+        self._clock = clock
+        self._last_hot_call: float | None = None
+        self._search_day: str | None = None
+        self._search_calls = 0
+
+    @staticmethod
+    def search_term(query: str) -> str:
+        """Canonical Symbols (AAPL.US, 0700.HK) are searched by their code only."""
+        text = query.strip()
+        try:
+            return CanonicalSymbol.normalize(text).code
+        except ValueError:
+            return text
+
+    def _search_allowed(self) -> bool:
+        day = datetime.fromtimestamp(self._clock(), tz=timezone.utc).strftime("%Y-%m-%d")
+        if day != self._search_day:
+            self._search_day = day
+            self._search_calls = 0
+        if self._search_calls >= self.search_daily_budget:
+            return False
+        self._search_calls += 1
+        return True
+
+    def _hot_allowed(self) -> bool:
+        now = self._clock()
+        if self._last_hot_call is not None and now - self._last_hot_call < self.hot_min_interval_seconds:
+            return False
+        self._last_hot_call = now
+        return True
+
+    async def _get(self, path: str, params: dict[str, Any]) -> Any:
+        headers = {
+            "Authorization": f"Bearer {self.access_secret}",
+            "X-Request-Timestamp": str(int(self._clock())),
+            "Content-Type": "application/json",
+        }
+        url = f"{self.base_url}/{path}"
+        if self._client is not None:
+            resp = await self._client.get(url, params=params, headers=headers)
+            resp.raise_for_status()
+            return resp.json()
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, params=params, headers=headers)
+            resp.raise_for_status()
+            return resp.json()
 
     async def collect(self, query: str | None = None, limit: int = 20) -> list[IntelligenceItem]:
-        if self._runner is None and not (self.cli_path and self.access_secret):
-            raise ProviderUnavailableError(
-                "ZhihuOpenPlatformCollector requires configured cli_path + ZHIHU_ACCESS_SECRET."
-            )
+        if not self.access_secret:
+            raise ProviderUnavailableError("ZHIHU_ACCESS_SECRET is not configured.")
+        if limit <= 0:
+            return []
 
-        args = (
-            ["search", "zhihu", "--query", query, "--count", str(limit)]
-            if query
-            else ["hot", "--limit", str(limit)]
-        )
-        payload = await self._invoke(args)
-        records = payload.get("Data") or payload.get("data") or payload.get("items") or []
+        if query and query.strip():
+            if not self._search_allowed():
+                return []
+            payload = await self._get(
+                "zhihu_search",
+                {"Query": self.search_term(query), "Count": min(limit, self.SEARCH_MAX_COUNT)},
+            )
+        else:
+            if not self._hot_allowed():
+                return []
+            payload = await self._get("hot_list", {"Limit": min(limit, self.HOT_MAX_LIMIT)})
+
+        if not isinstance(payload, dict):
+            raise ProviderUnavailableError("Zhihu API returned an unexpected payload.")
+        code = payload.get("Code")
+        if code not in (0, None):
+            reason = self.ERROR_CODES.get(code, "error")
+            message = str(payload.get("Message") or "")[:200]
+            raise ProviderUnavailableError(f"Zhihu API {reason} (Code {code}): {message}")
+
+        data = payload.get("Data")
+        records = data.get("Items") if isinstance(data, dict) else data
         if not isinstance(records, list):
             return []
 
         items: list[IntelligenceItem] = []
         for rec in records[:limit]:
-            title = str(rec.get("Title") or rec.get("title") or "").strip()
+            if not isinstance(rec, dict):
+                continue
+            title = _strip_highlight(str(rec.get("Title") or "")).strip()
             if not title:
                 continue
-            body = str(rec.get("ContentText") or rec.get("Excerpt") or rec.get("summary") or title)
-            url = rec.get("Url") or rec.get("url")
-            ts_raw = rec.get("CreatedTime") or rec.get("published_at")
-            if isinstance(ts_raw, (int, float)):
-                epoch = ts_raw / 1000.0 if abs(ts_raw) > 1e11 else ts_raw
+            body = _strip_highlight(str(rec.get("ContentText") or rec.get("Summary") or "")).strip() or title
+            url = rec.get("Url") or None
+            ts_raw = rec.get("EditTime") or rec.get("CreateTime")
+            if isinstance(ts_raw, (int, float)) and ts_raw > 0:
+                epoch = ts_raw / 1000.0 if ts_raw > 1e11 else float(ts_raw)
                 published_at = datetime.fromtimestamp(epoch, tz=timezone.utc)
             else:
-                published_at = _parse_datetime_utc(str(ts_raw) if ts_raw else None)
-
-            items.append(
-                IntelligenceItem(
-                    source_id=self.source_id,
-                    source_type=self.source_type,
-                    credibility_tier=self.credibility_tier,
-                    title=title,
-                    url=url,
-                    raw_text=body,
-                    published_at=published_at,
-                    category="social",
+                # Hot-list entries carry no timestamp; use the ingestion time.
+                published_at = datetime.fromtimestamp(self._clock(), tz=timezone.utc)
+            try:
+                items.append(
+                    IntelligenceItem(
+                        source_id=self.source_id,
+                        source_type=self.source_type,
+                        credibility_tier=self.credibility_tier,
+                        title=title[:512],
+                        url=url,
+                        raw_text=body,
+                        published_at=published_at,
+                        category="social",
+                    )
                 )
-            )
+            except ValueError:
+                continue
         return items
-
-    async def _invoke(self, args: list[str]) -> dict[str, Any]:
-        if self._runner is not None:
-            return self._runner(args)
-
-        env = {**os.environ}
-        if self.access_secret:
-            env["ZHIHU_ACCESS_SECRET"] = self.access_secret
-        proc = await asyncio.create_subprocess_exec(
-            self.cli_path,
-            *args,
-            env=env,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, stderr = await proc.communicate()
-        if proc.returncode != 0:
-            raise ProviderUnavailableError(
-                f"Zhihu CLI exited with code {proc.returncode}: {stderr.decode('utf-8', errors='ignore')}"
-            )
-        return json.loads(stdout.decode("utf-8"))
