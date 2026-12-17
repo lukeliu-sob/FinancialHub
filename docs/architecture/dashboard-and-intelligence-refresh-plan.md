@@ -3,7 +3,7 @@
 > 状态：**Implemented（已按审查方案实施并通过离线门禁与前端构建）**  
 > 日期：2026-12-17  
 > 关联既有需求：`REQ-FH-004`、`REQ-FH-006`、`REQ-FH-009`、`REQ-FH-010`（均已 `implemented`，本次改动严格保持向后兼容，不修改已批准的 `statement` 与 `fit_criterion`）  
-> 新增需求（2026-12-17 由项目负责人批准）：`REQ-FH-015`（Worker 每轮按关注列表采集）、`REQ-FH-016`（情报列表筛选与 `POST /api/v1/intelligence/refresh`）
+> 新增需求（2026-12-17 由项目负责人批准）：`REQ-FH-015`（Worker 每轮按关注列表采集）、`REQ-FH-016`（情报列表筛选与 `POST /api/v1/intelligence/refresh`）、`REQ-FH-018`（GET 不触发采集；刷新端点按客户端限流）
 
 ---
 
@@ -63,7 +63,7 @@
 
 ### 2.3 个股查询与定时调度补齐
 - **`GET /api/v1/market/{symbol}`**：
-  - 支持可选查询参数 `refresh_news: bool = False`（默认 `False` 保持现有离线测试行为完全不变；前端可在个股新闻为空时点击「立即抓取该股新闻」显式触发，或先调用 `POST /api/v1/intelligence/refresh`）。
+  - ~~支持可选查询参数 `refresh_news`~~ —— **已移除（REQ-FH-018）**：GET 路由不得触发情报采集。个股新闻改为前端「抓取该股新闻」按钮调用 `POST /api/v1/intelligence/refresh`（传入 `symbol`）后重新加载视图；该端点按客户端限流 6 次 / 60 秒，与 `AUTH_ENABLED` 无关。
   - ~~同步确保 `EODHDNewsCollector` 在按 `query=AAPL.US` 采集时，将查询标的补入 `related_symbols`~~ —— **未实施**：该改动会把查询标的写入与其无关的宏观条目，违反 `tests/offline/unit/test_wave1_intelligence_collectors.py` 中的既有断言，已回退。现行为：`related_symbols` 仅来自上游返回的 `symbols` 字段，并在规范化后去重。
 - **`GET /api/v1/intelligence`**：
   - 保留现有参数 `symbol`、`tier`、`limit`，新增可选 `source_id` 过滤参数，并在响应中附加 `tier_counts`（`T1_OFFICIAL` / `T2_MEDIA` / `T3_SOCIAL` 统计）和 `available_sources`，便于前端筛选条展示数量。

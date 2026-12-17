@@ -45,7 +45,7 @@ entries:
     artifact: "spec/requirements.yaml (REQ-FH-018), .github/workflows/governance-gate.yml"
     origin: "ai-drafted"
     summary: "Proposed security requirement: no GET route triggers intelligence ingestion, and POST /api/v1/intelligence/refresh is rate-limited per client regardless of AUTH_ENABLED (raised by the M3.5 code review). Added CI running the governance gate and frontend build."
-    human_verification_status: "pending"
-    verified_by: null
-    verified_at: null
-    notes: "REQ-FH-018 not implemented. Owner to confirm the 6-requests-per-60-seconds limit before approval."
+    human_verification_status: "approved"
+    verified_by: "project-owner"
+    verified_at: "2026-12-17"
+    notes: "REQ-FH-018 approved by the project owner with the 6-per-60-seconds limit unchanged; implemented (status set by the agent after the owner recorded approval). tests/offline/unit/test_intelligence_api.py test of GET refresh_news was rewritten to the POST refresh flow because REQ-FH-018 removes that behaviour."

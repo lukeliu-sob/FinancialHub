@@ -111,6 +111,23 @@ async def _send_json_error(
     await send({"type": "http.response.body", "body": body, "more_body": False})
 
 
+def resolve_client_key(scope: Scope, trust_proxy_headers: bool = False) -> str:
+    """Per-client key shared by all rate limiters (REQ-FH-007, REQ-FH-018)."""
+    headers = {k.lower(): v for k, v in scope.get("headers", [])}
+    if trust_proxy_headers:
+        real_ip = headers.get(b"x-real-ip", b"").decode("latin-1").strip()
+        if real_ip:
+            return real_ip
+        xff = headers.get(b"x-forwarded-for", b"").decode("latin-1").strip()
+        if xff:
+            # Rightmost hop added by trusted reverse proxy (never leftmost client-controlled hop)
+            return xff.rsplit(",", 1)[-1].strip()
+    client = scope.get("client")
+    if client and len(client) >= 1 and client[0]:
+        return str(client[0])
+    return "unknown"
+
+
 class AuthAndRateLimitMiddleware:
     """Pure ASGI middleware enforcing REQ-FH-007 token authentication and rate limiting."""
 
@@ -132,18 +149,7 @@ class AuthAndRateLimitMiddleware:
         self.trust_proxy_headers = trust_proxy_headers
 
     def _client_key(self, scope: Scope, headers: dict[bytes, bytes]) -> str:
-        if self.trust_proxy_headers:
-            real_ip = headers.get(b"x-real-ip", b"").decode("latin-1").strip()
-            if real_ip:
-                return real_ip
-            xff = headers.get(b"x-forwarded-for", b"").decode("latin-1").strip()
-            if xff:
-                # Rightmost hop added by trusted reverse proxy (never leftmost client-controlled hop)
-                return xff.rsplit(",", 1)[-1].strip()
-        client = scope.get("client")
-        if client and len(client) >= 1 and client[0]:
-            return str(client[0])
-        return "unknown"
+        return resolve_client_key(scope, self.trust_proxy_headers)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":

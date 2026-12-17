@@ -22,3 +22,4 @@ REQ-FH-017,scripts/gen_docs.py,tests/offline/adversarial/test_gate_generated_doc
 REQ-FH-015,backend/worker/scheduler.py,tests/offline/unit/test_worker_scheduler.py,none
 REQ-FH-016,backend/api/app.py,tests/offline/unit/test_intelligence_api.py,none
 REQ-FH-016,frontend/src/components/NewsHubView.vue,none,none
+REQ-FH-018,backend/api/app.py,tests/offline/adversarial/test_intelligence_refresh_guard.py,none

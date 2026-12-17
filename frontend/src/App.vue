@@ -122,7 +122,7 @@ function saveTokenAndReload(token: string) {
   }
 }
 
-async function loadMarket(refreshNews = false) {
+async function loadMarket() {
   marketController?.abort();
   analysisController?.abort();
   marketController = new AbortController();
@@ -141,8 +141,7 @@ async function loadMarket(refreshNews = false) {
       symbol.value,
       mode.value,
       apiToken.value,
-      marketController.signal,
-      refreshNews
+      marketController.signal
     );
     if (reqId !== marketSeq) return;
     viewData.value = resp;
@@ -166,7 +165,7 @@ async function handleRefreshSymbolNews(sym: string) {
   errorMsg.value = null;
   try {
     await refreshIntelligence({ symbol: sym, limitPerSource: 10 }, apiToken.value);
-    await loadMarket(false);
+    await loadMarket();
     void loadHealthAndNewsCount();
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {

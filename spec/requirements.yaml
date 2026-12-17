@@ -502,9 +502,9 @@ requirements:
     rationale: "GET /api/v1/market/{symbol}?refresh_news=true currently fans out to every collector from a GET, which caches, prefetchers, crawlers and link previews can trigger, and the auth middleware rate-limits only when AUTH_ENABLED is true. Each refresh makes outbound calls to rate-limited third-party sources (EODHD quota, Zhihu), so unbounded triggering risks quota exhaustion and upstream bans. Implementation implies removing refresh_news from the market route and having the frontend 'fetch news for this symbol' button call POST /api/v1/intelligence/refresh then reload the view. The limit of 6 per 60 s is a draft value for the owner to confirm."
     owner: project-owner
     origin: ai-drafted
-    approved_by: null
-    approved_at: null
-    status: proposed
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
     depends_on:
       - REQ-FH-007
       - REQ-FH-016

@@ -98,13 +98,9 @@ export async function fetchMarketView(
   symbol: string,
   mode: UIMode,
   apiToken?: string,
-  signal?: AbortSignal,
-  refreshNews = false
+  signal?: AbortSignal
 ): Promise<MarketViewResponse> {
   const params = new URLSearchParams({ mode });
-  if (refreshNews) {
-    params.set("refresh_news", "true");
-  }
   const url = `${API_BASE}/api/v1/market/${encodeURIComponent(symbol)}?${params.toString()}`;
   const resp = await fetch(url, { headers: buildHeaders(apiToken, false), signal });
   if (!resp.ok) {

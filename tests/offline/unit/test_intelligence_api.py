@@ -159,7 +159,8 @@ async def test_intelligence_refresh_and_facet_filtering(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_market_view_refresh_news_and_auth_protection(tmp_path) -> None:
+async def test_symbol_refresh_then_market_view_and_auth_protection(tmp_path) -> None:
+    """Symbol news reaches the market view via POST refresh; GET never ingests (REQ-FH-016, REQ-FH-018)."""
     db = DatabaseManager(f"sqlite+aiosqlite:///{tmp_path / 'intel_auth.db'}")
     await db.init_db()
     try:
@@ -176,10 +177,22 @@ async def test_market_view_refresh_news_and_auth_protection(tmp_path) -> None:
             assert unauth.status_code == 401
 
             headers = {"Authorization": "Bearer test-secret-token"}
-            view_resp = await client.get(
+            before = await client.get(
                 "/api/v1/market/AAPL.US",
                 params={"mode": "beginner", "refresh_news": "true"},
                 headers=headers,
+            )
+            assert before.status_code == 200
+            assert before.json()["intelligence_feed"] == []
+
+            refresh = await client.post(
+                "/api/v1/intelligence/refresh", json={"symbol": "aapl.us"}, headers=headers
+            )
+            assert refresh.status_code == 200
+            assert refresh.json()["symbol"] == "AAPL.US"
+
+            view_resp = await client.get(
+                "/api/v1/market/AAPL.US", params={"mode": "beginner"}, headers=headers
             )
             assert view_resp.status_code == 200
             view_data = view_resp.json()

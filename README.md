@@ -81,6 +81,8 @@ LLM_MODEL=qwen2.5:7b
 
 Generated from `backend.api.app.create_app()` by `python scripts/gen_docs.py` (REQ-FH-017); do not edit by hand. Interactive docs: `/docs` on a running backend.
 
+GET routes never trigger news collection. On-demand collection goes only through `POST /api/v1/intelligence/refresh`, limited to 6 requests per client per 60 seconds (HTTP 429 + `Retry-After`), even when `AUTH_ENABLED=false` (REQ-FH-018).
+
 <!-- AUTOGEN:api-endpoints -->
 | Method | Path |
 |---|---|

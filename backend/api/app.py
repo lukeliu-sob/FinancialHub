@@ -17,14 +17,14 @@ from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from backend.ai.gateway import LLMGateway
-from backend.api.auth import AuthAndRateLimitMiddleware, SlidingWindowRateLimiter
+from backend.api.auth import AuthAndRateLimitMiddleware, SlidingWindowRateLimiter, resolve_client_key
 from backend.api.middleware import DisclaimerAndTimestampMiddleware
 from backend.api.view_models import UIMode, build_market_view, to_intelligence_card
 from backend.core.config import Settings
@@ -51,6 +51,11 @@ from backend.storage.market_store import ReadThroughStore
 class AnalysisRequest(BaseModel):
     prompt_task: str = Field(default="Summarize recent price action and news impact.", min_length=1, max_length=500)
     limit_intelligence: int = Field(default=10, ge=0, le=50)
+
+
+# REQ-FH-018: on-demand ingestion budget per client, enforced independent of AUTH_ENABLED.
+REFRESH_MAX_REQUESTS = 6
+REFRESH_WINDOW_SECONDS = 60.0
 
 
 class IntelligenceRefreshRequest(BaseModel):
@@ -158,6 +163,7 @@ def create_app(
     exporter: QuantExporter | None = None,
     llm_gateway: LLMGateway | None = None,
     rate_limiter: SlidingWindowRateLimiter | None = None,
+    refresh_rate_limiter: SlidingWindowRateLimiter | None = None,
 ) -> FastAPI:
     """Factory creating a configured FinancialHub FastAPI instance."""
     cfg = settings or Settings.from_env()
@@ -169,6 +175,9 @@ def create_app(
     quant_exporter = exporter or QuantExporter(db_mgr)
     gateway = llm_gateway or LLMGateway.from_settings(cfg)
     limiter = rate_limiter or SlidingWindowRateLimiter(max_requests=60, window_seconds=60.0)
+    refresh_limiter = refresh_rate_limiter or SlidingWindowRateLimiter(
+        max_requests=REFRESH_MAX_REQUESTS, window_seconds=REFRESH_WINDOW_SECONDS
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -227,7 +236,6 @@ def create_app(
         mode: UIMode = Query(default=UIMode.BEGINNER),
         start_date: date | None = Query(default=None),
         end_date: date | None = Query(default=None),
-        refresh_news: bool = Query(default=False),
     ) -> dict[str, Any]:
         try:
             canonical = str(CanonicalSymbol.normalize(symbol))
@@ -247,12 +255,7 @@ def create_app(
                 as_of_ts=datetime.now(timezone.utc),
             )
 
-        if refresh_news:
-            try:
-                await intel_pipeline.run_once(query=canonical, limit_per_source=10)
-            except Exception as exc:
-                logger.warning("On-demand news refresh failed for %s: %s", canonical, type(exc).__name__)
-
+        # REQ-FH-018: GET routes never trigger ingestion; use POST /api/v1/intelligence/refresh.
         items = await _load_recent_intelligence(db_mgr, symbol=canonical, limit=15)
         view = build_market_view(canonical, bars, items, mode=mode)
         return view.model_dump(mode="json")
@@ -288,7 +291,17 @@ def create_app(
         }
 
     @app.post("/api/v1/intelligence/refresh")
-    async def refresh_intelligence(request: IntelligenceRefreshRequest | None = None) -> dict[str, Any]:
+    async def refresh_intelligence(
+        http_request: Request, request: IntelligenceRefreshRequest | None = None
+    ) -> dict[str, Any]:
+        # REQ-FH-018: count every attempt before any outbound work, regardless of AUTH_ENABLED.
+        decision = await refresh_limiter.check(resolve_client_key(http_request.scope, cfg.trust_proxy_headers))
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Intelligence refresh rate limit exceeded",
+                headers={"Retry-After": str(decision.retry_after_seconds)},
+            )
         req = request or IntelligenceRefreshRequest()
         canonical: str | None = None
         if req.symbol and req.symbol.strip():
