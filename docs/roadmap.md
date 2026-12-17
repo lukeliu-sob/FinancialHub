@@ -7,6 +7,8 @@
 - **GitHub Repo**: `https://github.com/lukeliu-sob/FinancialHub` (private). Governance (REQ-FH-014..018) and M3.5 work merged into `main` via PR #1 (`a216080`).
 - **Governance Gate**: `python scripts/gate.py` passing (`REQ-FH-001..022` and `REQ-FH-024` `implemented`, `REQ-FH-023` deprecated, offline tests passing, English-only, documentation-sync and generated-docs checks included).
 - **Active Work**: M4.0-M4.2 implemented on branch `feat/m4-english-search-focus`; catalog now covers NASDAQ, HKEX, SSE and SZSE (about 15,300 instruments). Focus Item threshold lowered to 0.05 (`REQ-FH-024`, plan section 9). Next after that: draft M4.3 asset-class requirements.
+- **Zhihu source (2026-12-17)**: `zhihu_open` now calls the Zhihu Open Platform HTTP API directly (Bearer Access Secret + `X-Request-Timestamp`) instead of the CLI, so it also runs in the Linux containers. The old wiring never passed a CLI path and parsed a guessed response shape, so it always failed or returned nothing. Quota guards: hot list at most once per 30 min per process (100/day quota), Zhihu search capped at 2,000 calls per UTC day per process (5,000/day quota).
+- **Intelligence refresh (2026-12-17)**: sources are now fetched concurrently (`asyncio.gather`) and persisted once in collector order, so a refresh takes as long as the slowest source instead of the sum. RSS feeds are requested with a `FinancialHub/0.1 (RSS reader)` User-Agent because CNBC answers 403 to the default `python-httpx` agent.
 
 ---
 

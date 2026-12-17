@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
 
 import httpx
 import pytest
@@ -99,6 +98,29 @@ async def test_rss_collector_fed_t1_and_cnbc_t2_normalization() -> None:
         assert len(cnbc_items) == 1
         assert cnbc_items[0].credibility_tier == CredibilityTier.T2_MEDIA
         assert cnbc_items[0].published_at == datetime(2026, 12, 17, 15, 45, tzinfo=timezone.utc)
+
+
+async def test_rss_collector_identifies_itself_instead_of_default_httpx_agent() -> None:
+    """CNBC returns 403 to the default python-httpx User-Agent (observed 2026-12-17)."""
+    agents: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        agents.append(request.headers.get("User-Agent", ""))
+        if agents[-1].startswith("python-httpx"):
+            return httpx.Response(403, text="<html>Forbidden</html>")
+        return httpx.Response(200, text=CNBC_ATOM_XML)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        cnbc = RSSIntelligenceCollector(
+            source_id="cnbc_rss",
+            feed_url="https://www.cnbc.com/id/100003114/device/rss/rss.html",
+            credibility_tier=CredibilityTier.T2_MEDIA,
+            client=client,
+            rate_limiter=RateLimiter(min_interval_seconds=0),
+        )
+        items = await cnbc.collect(limit=5)
+    assert len(items) == 1
+    assert agents == ["FinancialHub/0.1 (RSS reader)"]
 
 
 async def test_rss_collector_limit_zero_returns_empty() -> None:
@@ -257,54 +279,164 @@ async def test_hacker_news_collector_t3_social_and_fallback_url() -> None:
         assert items[1].raw_text == "Fed rate decision discussion"
 
 
-async def test_zhihu_collector_unconfigured_error_and_injected_runner() -> None:
-    unconfigured = ZhihuOpenPlatformCollector(cli_path="", access_secret="")
+ZHIHU_HOT_PAYLOAD = {
+    "Code": 0,
+    "Message": "success",
+    "Data": {
+        "Total": 2,
+        "Items": [
+            {
+                "Title": "如何看待 2026 年美联储利率路径？",  # lang-exempt: Chinese source payload fixture
+                "Url": "https://www.zhihu.com/question/123456",
+                "ThumbnailUrl": "",
+                "Summary": "多位经济学家预计年内维持谨慎立场。",  # lang-exempt: Chinese source payload fixture
+            },
+            {"Title": "", "Url": "https://www.zhihu.com/question/0", "ThumbnailUrl": "", "Summary": ""},
+        ],
+    },
+}
+
+ZHIHU_SEARCH_PAYLOAD = {
+    "Code": 0,
+    "Message": "success",
+    "Data": {
+        "HasMore": False,
+        "SearchHashId": "abc",
+        "Items": [
+            {
+                "Title": "<em>AAPL</em> 财报解读",  # lang-exempt: Chinese source payload fixture
+                "ContentType": "Answer",
+                "ContentID": "1",
+                "ContentText": "服务收入增长，<em>AAPL</em> 估值讨论。",  # lang-exempt: Chinese source payload fixture
+                "Url": "https://www.zhihu.com/answer/1",
+                "EditTime": 1765965600,
+                "AuthorName": "user",
+            }
+        ],
+    },
+}
+
+
+class _Clock:
+    def __init__(self, start: float) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _zhihu(handler, clock: _Clock, **kwargs) -> ZhihuOpenPlatformCollector:
+    return ZhihuOpenPlatformCollector(
+        access_secret="test-zhihu-secret",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        rate_limiter=RateLimiter(min_interval_seconds=0),
+        clock=clock,
+        **kwargs,
+    )
+
+
+async def test_zhihu_collector_unconfigured_error() -> None:
+    unconfigured = ZhihuOpenPlatformCollector(access_secret="")
     with pytest.raises(ProviderUnavailableError, match="ZHIHU_ACCESS_SECRET"):
         await unconfigured.collect()
 
-    seen_args: list[list[str]] = []
 
-    def fake_runner(args: list[str]) -> dict[str, Any]:
-        seen_args.append(args)
-        if args[0] == "hot":
-            return {
-                "Data": [
-                    {
-                        "Title": "如何看待 2026 年美联储利率路径？",  # lang-exempt: Chinese source payload fixture
-                        "ContentText": "多位经济学家预计年内维持谨慎立场。",  # lang-exempt: Chinese source payload fixture
-                        "Url": "https://www.zhihu.com/question/123456",
-                        "CreatedTime": 1765965600,
-                    }
-                ]
-            }
-        return {
-            "items": [
-                {
-                    "title": "A 股高股息策略复盘",  # lang-exempt: Chinese source payload fixture
-                    "summary": "银行与公用事业板块表现稳健。",  # lang-exempt: Chinese source payload fixture
-                    "url": "https://www.zhihu.com/p/654321",
-                    "published_at": "2026-12-17T09:00:00Z",
-                }
-            ]
-        }
+async def test_zhihu_hot_list_over_http_with_bearer_and_timestamp() -> None:
+    seen: list[httpx.Request] = []
 
-    zhihu = ZhihuOpenPlatformCollector(
-        runner=fake_runner,
-        rate_limiter=RateLimiter(min_interval_seconds=0),
-    )
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=ZHIHU_HOT_PAYLOAD)
 
-    hot_items = await zhihu.collect(limit=5)
-    assert seen_args[0] == ["hot", "--limit", "5"]
-    assert len(hot_items) == 1
-    assert hot_items[0].credibility_tier == CredibilityTier.T3_SOCIAL
-    assert hot_items[0].source_id == "zhihu_open"
-    assert hot_items[0].published_at == datetime.fromtimestamp(1765965600, tz=timezone.utc)
+    clock = _Clock(1765965600.0)
+    zhihu = _zhihu(handler, clock)
+    items = await zhihu.collect(limit=50)
 
-    search_items = await zhihu.collect(query="高股息", limit=3)  # lang-exempt: Chinese source payload fixture
-    assert seen_args[1] == ["search", "zhihu", "--query", "高股息", "--count", "3"]  # lang-exempt: Chinese source payload fixture
-    assert len(search_items) == 1
-    assert search_items[0].credibility_tier == CredibilityTier.T3_SOCIAL
-    assert search_items[0].published_at == datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+    assert len(seen) == 1
+    req = seen[0]
+    assert req.url.host == "developer.zhihu.com" and req.url.path == "/api/v1/content/hot_list"
+    assert req.url.params["Limit"] == "30"  # capped at the API maximum
+    assert req.headers["Authorization"] == "Bearer test-zhihu-secret"
+    assert req.headers["X-Request-Timestamp"] == "1765965600"
+    assert "test-zhihu-secret" not in str(req.url)
+
+    assert len(items) == 1  # empty title skipped
+    assert items[0].source_id == "zhihu_open"
+    assert items[0].credibility_tier == CredibilityTier.T3_SOCIAL
+    assert items[0].raw_text.startswith("多位经济学家")  # lang-exempt: Chinese source payload fixture
+    assert items[0].published_at == datetime.fromtimestamp(1765965600, tz=timezone.utc)
+
+
+async def test_zhihu_search_uses_symbol_code_and_strips_highlights() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=ZHIHU_SEARCH_PAYLOAD)
+
+    zhihu = _zhihu(handler, _Clock(1765965600.0))
+    items = await zhihu.collect(query="AAPL.US", limit=20)
+    assert seen[0].url.path == "/api/v1/content/zhihu_search"
+    assert seen[0].url.params["Query"] == "AAPL"
+    assert seen[0].url.params["Count"] == "10"
+    assert len(items) == 1
+    assert "<em>" not in items[0].title and "<em>" not in items[0].raw_text
+    assert items[0].published_at == datetime.fromtimestamp(1765965600, tz=timezone.utc)
+    assert items[0].url == "https://www.zhihu.com/answer/1"
+
+
+async def test_zhihu_quota_guards_throttle_hot_list_and_daily_search_budget() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("hot_list"):
+            return httpx.Response(200, json=ZHIHU_HOT_PAYLOAD)
+        return httpx.Response(200, json=ZHIHU_SEARCH_PAYLOAD)
+
+    clock = _Clock(1765965600.0)
+    zhihu = _zhihu(handler, clock, hot_min_interval_seconds=1800, search_daily_budget=2)
+
+    assert len(await zhihu.collect()) == 1
+    clock.now += 600
+    assert await zhihu.collect() == []  # within 30 min: skipped without a request
+    clock.now += 1200
+    assert len(await zhihu.collect()) == 1
+    assert sum(p.endswith("hot_list") for p in calls) == 2
+
+    assert len(await zhihu.collect(query="NVDA.US")) == 1
+    assert len(await zhihu.collect(query="TSLA.US")) == 1
+    assert await zhihu.collect(query="MSFT.US") == []  # daily budget of 2 used up
+    assert sum(p.endswith("zhihu_search") for p in calls) == 2
+    clock.now += 86400  # next UTC day resets the budget
+    assert len(await zhihu.collect(query="MSFT.US")) == 1
+
+
+async def test_zhihu_api_error_code_raises_without_leaking_secret() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"Code": 20001, "Message": "invalid access secret", "Data": None})
+
+    zhihu = _zhihu(handler, _Clock(1765965600.0))
+    with pytest.raises(ProviderUnavailableError) as excinfo:
+        await zhihu.collect()
+    assert "authentication failed" in str(excinfo.value)
+    assert "test-zhihu-secret" not in str(excinfo.value)
+
+
+def test_default_pipeline_mounts_zhihu_only_with_access_secret() -> None:
+    from backend.core.config import Settings
+    from backend.providers.news.pipeline import build_default_pipeline
+
+    def zhihu_collectors(secret: str) -> list[ZhihuOpenPlatformCollector]:
+        settings = Settings(database_url="sqlite+aiosqlite:///:memory:", zhihu_access_secret=secret)
+        pipeline = build_default_pipeline(DatabaseManager(settings.database_url), settings)
+        return [c for c in pipeline.collectors if isinstance(c, ZhihuOpenPlatformCollector)]
+
+    assert zhihu_collectors("") == []
+    mounted = zhihu_collectors("configured-secret")
+    assert len(mounted) == 1
+    # Regression: the collector is usable as built (it used to require a CLI path that was never set).
+    assert mounted[0].access_secret == "configured-secret"
 
 
 async def test_wave1_collectors_end_to_end_in_intelligence_pipeline() -> None:
@@ -346,6 +478,8 @@ async def test_wave1_collectors_end_to_end_in_intelligence_pipeline() -> None:
                     }
                 },
             )
+        if "developer.zhihu.com" in url:
+            return httpx.Response(200, json=ZHIHU_HOT_PAYLOAD)
         if "hn.algolia.com" in url:
             return httpx.Response(
                 200,
@@ -395,17 +529,10 @@ async def test_wave1_collectors_end_to_end_in_intelligence_pipeline() -> None:
                     rate_limiter=RateLimiter(min_interval_seconds=0),
                 ),
                 ZhihuOpenPlatformCollector(
-                    runner=lambda _args: {
-                        "Data": [
-                            {
-                                "Title": "知乎宏观热点",  # lang-exempt: Chinese source payload fixture
-                                "ContentText": "讨论通胀与就业",  # lang-exempt: Chinese source payload fixture
-                                "Url": "https://www.zhihu.com/question/888",
-                                "CreatedTime": 1765965600,
-                            }
-                        ]
-                    },
+                    access_secret="test-zhihu-secret",
+                    client=client,
                     rate_limiter=RateLimiter(min_interval_seconds=0),
+                    hot_min_interval_seconds=0,
                 ),
             ]
 

@@ -26,7 +26,7 @@ The local database (`data/financialhub.db`) already held 61 intelligence items (
 - Wave 1 collectors mounted by default:
   - `T1_OFFICIAL`: `fed_press_rss` (Federal Reserve RSS)
   - `T2_MEDIA`: `cnbc_markets_rss`, `sina_7x24`, and `eodhd_news` when `EODHD_API_KEY` is configured
-  - `T3_SOCIAL`: `hacker_news`, and `zhihu_open` when `ZHIHU_ACCESS_SECRET` (and the CLI path) is configured
+  - `T3_SOCIAL`: `hacker_news`, and `zhihu_open` when `ZHIHU_ACCESS_SECRET` is configured (Zhihu Open Platform HTTP API since 2026-12-17; no CLI needed)
 
 ### 2.2 Manual/on-demand refresh endpoint: `POST /api/v1/intelligence/refresh`
 - **Request body (optional JSON)**:
