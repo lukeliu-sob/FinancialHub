@@ -18,11 +18,26 @@ Deterministically enforces Type A (AI coding agent) invariants and spec hygiene:
    - Every status: implemented entry has existing component & test_refs files.
    - Every test_* function in tests/offline/**/test_*.py AND any implemented test_refs/verification
      Python file contains at least one substantive non-constant assertion.
-5. Runs pytest on tests/offline/ if any offline tests exist.
+5. REQ-FH-014 (Documentation Sync):
+   - Every tracked/untracked source file under backend/ (excluding __init__.py) and frontend/src/
+     is a component in spec/trace-matrix.csv or listed in spec/untraced-allowlist.yaml with a reason.
+   - Every change set touching a path matched by spec/doc-map.yaml also touches one of the mapped
+     docs, or carries a "Docs-Impact: none - <reason>" waiver.
+6. REQ-FH-017 (Generated Docs): README endpoint table and .env.example keys match the code
+   (delegates to scripts/gen_docs.py check_generated_docs).
+7. Runs pytest on tests/offline/ if any offline tests exist.
+
+Usage:
+    python scripts/gate.py                      # full gate (spec, secrets, tests, docs vs working tree)
+    python scripts/gate.py --docs               # REQ-FH-014 only, working tree vs HEAD
+    python scripts/gate.py --docs --staged --commit-msg-file F   # git commit-msg hook
+    python scripts/gate.py --docs --base origin/main             # CI / PR range
+    python scripts/gate.py --docs --claude-stop-hook             # Claude Code Stop hook (exit 2 blocks)
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
 import csv
 import json
@@ -42,6 +57,15 @@ RETIRED_FILE = SPEC_DIR / "archive" / "retired.yaml"
 TRACE_FILE = SPEC_DIR / "trace-matrix.csv"
 OFFLINE_TESTS_DIR = ROOT / "tests" / "offline"
 GITIGNORE_FILE = ROOT / ".gitignore"
+DOC_MAP_FILE = SPEC_DIR / "doc-map.yaml"
+UNTRACED_ALLOWLIST_FILE = SPEC_DIR / "untraced-allowlist.yaml"
+DOCS_IMPACT_WAIVER_FILE = ROOT / ".docs-impact"
+
+# REQ-FH-014: "Docs-Impact: none - <reason>" with a reason of at least 4 visible characters.
+DOCS_IMPACT_WAIVER_RE = re.compile(
+    r"^Docs-Impact:[ \t]*none[ \t]*[-:–—][ \t]*(?P<reason>\S.{3,})$",
+    re.IGNORECASE | re.MULTILINE,
+)
 ENV_FILE = ROOT / ".env"
 
 BANNED_STATEMENT_PATTERNS = [
@@ -370,6 +394,253 @@ def validate_implemented_and_tests(
     return errors
 
 
+# ---------------------------------------------------------------------------
+# REQ-FH-014: Documentation Sync
+# ---------------------------------------------------------------------------
+
+
+def is_traceable_source(path: str) -> bool:
+    """Return True if a repo-relative POSIX path is in REQ-FH-014 component-coverage scope."""
+    if path.startswith("backend/") and path.endswith(".py"):
+        return not path.endswith("/__init__.py")
+    return path.startswith("frontend/src/")
+
+
+def glob_to_regex(pattern: str) -> re.Pattern[str]:
+    """Translate a path glob (`**` crosses directories, `*` and `?` do not) to a regex."""
+    out: list[str] = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("^" + "".join(out) + "$")
+
+
+def path_matches(path: str, patterns: list[str]) -> bool:
+    return any(glob_to_regex(p).match(path) for p in patterns)
+
+
+def _git(*args: str) -> str:
+    result = subprocess.run(
+        ["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def list_repo_files() -> list[str]:
+    """Tracked plus untracked-but-not-ignored files, so brand-new files cannot dodge the check."""
+    out = _git("ls-files", "--cached", "--others", "--exclude-standard")
+    return sorted({line.strip() for line in out.splitlines() if line.strip()})
+
+
+def load_untraced_allowlist() -> list[dict]:
+    if not UNTRACED_ALLOWLIST_FILE.exists():
+        return []
+    return load_yaml(UNTRACED_ALLOWLIST_FILE).get("untraced", []) or []
+
+
+def find_untraced_components(
+    repo_files: list[str], trace_rows: list[dict[str, str]], allowlist: list[dict]
+) -> list[str]:
+    """REQ-FH-014 part 1: every in-scope source file is traced or explicitly allowlisted."""
+    errors: list[str] = []
+    traced = {(row.get("component") or "").strip().replace("\\", "/") for row in trace_rows}
+    existing = set(repo_files)
+
+    allowed: set[str] = set()
+    for idx, entry in enumerate(allowlist):
+        path = str((entry or {}).get("path") or "").strip()
+        reason = str((entry or {}).get("reason") or "").strip()
+        if not path:
+            errors.append(f"[REQ-FH-014] untraced-allowlist entry #{idx + 1} has no path")
+            continue
+        if not reason:
+            errors.append(f"[REQ-FH-014] untraced-allowlist entry '{path}' has an empty reason")
+            continue
+        if path not in existing:
+            errors.append(f"[REQ-FH-014] untraced-allowlist entry '{path}' does not exist (stale entry)")
+        if path in traced:
+            errors.append(
+                f"[REQ-FH-014] '{path}' is in both trace-matrix.csv and untraced-allowlist.yaml; remove it from the allowlist"
+            )
+        allowed.add(path)
+
+    for path in repo_files:
+        if is_traceable_source(path) and path not in traced and path not in allowed:
+            errors.append(
+                f"[REQ-FH-014] Untraced component '{path}': add it to spec/trace-matrix.csv "
+                "or to spec/untraced-allowlist.yaml with a reason"
+            )
+    return errors
+
+
+def parse_name_status(text: str) -> dict[str, str]:
+    """Parse `git diff --name-status` output into {path: status letter}; renames map the new path to 'R'."""
+    changes: dict[str, str] = {}
+    for line in text.splitlines():
+        parts = line.rstrip("\r").split("\t")
+        if len(parts) < 2 or not parts[0]:
+            continue
+        status = parts[0][0].upper()
+        if status in {"R", "C"} and len(parts) >= 3:
+            changes[parts[2]] = status
+            if status == "R":
+                changes[parts[1]] = "D"
+        else:
+            changes[parts[1]] = status
+    return changes
+
+
+def collect_changes(staged: bool, base: str | None) -> dict[str, str]:
+    """Return {path: status} for the change set under review."""
+    if base:
+        return parse_name_status(_git("diff", "--name-status", "-M", f"{base}...HEAD"))
+    if staged:
+        return parse_name_status(_git("diff", "--cached", "--name-status", "-M"))
+    changes = parse_name_status(_git("diff", "HEAD", "--name-status", "-M"))
+    for path in _git("ls-files", "--others", "--exclude-standard").splitlines():
+        if path.strip():
+            changes.setdefault(path.strip(), "A")
+    return changes
+
+
+def find_docs_impact_waiver(text: str) -> str | None:
+    """Return the waiver reason if text carries a valid 'Docs-Impact: none - <reason>' line."""
+    match = DOCS_IMPACT_WAIVER_RE.search(text or "")
+    return match.group("reason").strip() if match else None
+
+
+def load_doc_map() -> list[dict]:
+    if not DOC_MAP_FILE.exists():
+        return []
+    return load_yaml(DOC_MAP_FILE).get("rules", []) or []
+
+
+def check_doc_impact(changes: dict[str, str], rules: list[dict], waiver_text: str = "") -> list[str]:
+    """REQ-FH-014 part 2: code changes matched by a doc-map rule come with a mapped doc change."""
+    errors: list[str] = []
+    rule_errors: list[str] = []
+    for idx, rule in enumerate(rules):
+        name = str(rule.get("name") or f"rule#{idx + 1}")
+        code_globs = list(rule.get("code") or [])
+        doc_globs = list(rule.get("docs") or [])
+        only_on = rule.get("only_on")
+        if not code_globs or not doc_globs:
+            errors.append(f"[REQ-FH-014] doc-map rule '{name}' needs non-empty 'code' and 'docs'")
+            continue
+        if only_on not in (None, "any", "added_or_renamed"):
+            errors.append(f"[REQ-FH-014] doc-map rule '{name}' has unknown only_on '{only_on}'")
+            continue
+        wanted = {"A", "R", "C"} if only_on == "added_or_renamed" else {"A", "R", "C", "M", "D", "T"}
+
+        doc_paths = {p for p in changes if path_matches(p, doc_globs)}
+        triggers = sorted(
+            p
+            for p, st in changes.items()
+            if st in wanted and path_matches(p, code_globs) and p not in doc_paths
+        )
+        if triggers and not doc_paths:
+            shown = ", ".join(triggers[:5]) + (" ..." if len(triggers) > 5 else "")
+            rule_errors.append(
+                f"[REQ-FH-014] doc-map rule '{name}': changed {shown} but none of {doc_globs} changed"
+            )
+
+    if rule_errors and find_docs_impact_waiver(waiver_text) is None:
+        errors.extend(rule_errors)
+        errors.append(
+            "[REQ-FH-014] Update the mapped docs, or waive with a 'Docs-Impact: none - <reason>' line "
+            "(commit message trailer; for uncommitted work, in the gitignored .docs-impact file)."
+        )
+    return errors
+
+
+def validate_doc_sync(
+    trace_rows: list[dict[str, str]],
+    staged: bool = False,
+    base: str | None = None,
+    commit_msg_file: str | None = None,
+) -> list[str]:
+    """Run both REQ-FH-014 checks against the live repository."""
+    try:
+        repo_files = list_repo_files()
+        changes = collect_changes(staged=staged, base=base)
+        if base:
+            waiver_text = _git("log", "--format=%B", f"{base}..HEAD")
+        elif commit_msg_file:
+            waiver_text = Path(commit_msg_file).read_text(encoding="utf-8", errors="replace")
+        elif DOCS_IMPACT_WAIVER_FILE.exists():
+            waiver_text = DOCS_IMPACT_WAIVER_FILE.read_text(encoding="utf-8", errors="replace")
+        else:
+            waiver_text = ""
+    except (RuntimeError, OSError) as exc:
+        return [f"[REQ-FH-014] Unable to inspect git state: {exc}"]
+
+    errors = find_untraced_components(repo_files, trace_rows, load_untraced_allowlist())
+    errors += check_doc_impact(changes, load_doc_map(), waiver_text)
+    return errors
+
+
+def validate_generated_docs() -> list[str]:
+    """REQ-FH-017: README endpoint table and .env.example keys match code (see scripts/gen_docs.py)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("fh_gen_docs", ROOT / "scripts" / "gen_docs.py")
+    if spec is None or spec.loader is None:
+        return ["[REQ-FH-017] Unable to load scripts/gen_docs.py"]
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        return [f"[REQ-FH-017] Unable to load scripts/gen_docs.py: {type(exc).__name__}: {exc}"]
+    return module.check_generated_docs()
+
+
+def stop_hook_already_active(stdin_text: str) -> bool:
+    """Claude Code sets stop_hook_active when a Stop hook already blocked once; allow stop then to avoid loops."""
+    try:
+        payload = json.loads(stdin_text) if stdin_text.strip() else {}
+    except json.JSONDecodeError:
+        return False
+    return bool(isinstance(payload, dict) and payload.get("stop_hook_active"))
+
+
+def run_docs_only(args: argparse.Namespace) -> int:
+    if args.claude_stop_hook:
+        stdin_text = "" if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
+        if stop_hook_already_active(stdin_text):
+            return 0
+    errors = validate_doc_sync(
+        load_trace_rows(), staged=args.staged, base=args.base, commit_msg_file=args.commit_msg_file
+    )
+    errors += validate_generated_docs()
+    if not errors:
+        print("[docs]   REQ-FH-014 component coverage & doc-impact OK.")
+        print("[docs]   REQ-FH-017 generated README endpoints & .env.example OK.")
+        return 0
+    stream = sys.stderr if args.claude_stop_hook else sys.stdout
+    print(f"FAILED with {len(errors)} documentation-sync error(s):", file=stream)
+    for e in errors:
+        print(f"  - {e}", file=stream)
+    print("  (see spec/doc-map.yaml; 'python scripts/spec_query.py --docs-for <path>' lists required docs;", file=stream)
+    print("   'python scripts/gen_docs.py' regenerates the README endpoint table and .env.example keys)", file=stream)
+    return 2 if args.claude_stop_hook else 1
+
+
 def run_offline_tests() -> int:
     if not OFFLINE_TESTS_DIR.exists():
         print("[tests] No tests/offline directory found; skipping pytest.")
@@ -383,13 +654,32 @@ def run_offline_tests() -> int:
     return result.returncode
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="FinancialHub local governance gate.")
+    parser.add_argument("--docs", action="store_true", help="Run only the REQ-FH-014 documentation-sync checks.")
+    parser.add_argument("--staged", action="store_true", help="Check the staged change set (git hooks).")
+    parser.add_argument("--base", help="Check BASE...HEAD and its commit messages (CI / PR review).")
+    parser.add_argument("--commit-msg-file", help="Commit message file to search for a Docs-Impact waiver.")
+    parser.add_argument(
+        "--claude-stop-hook",
+        action="store_true",
+        help="Claude Code Stop hook mode: errors to stderr, exit 2 to block the agent from stopping.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.docs:
+        return run_docs_only(args)
+
     print("=== FinancialHub Local Governance Gate ===")
     spec_errors, active_by_id, trace_rows = validate_spec()
     secret_errors = scan_secrets()
     impl_errors = validate_implemented_and_tests(active_by_id, trace_rows)
+    doc_errors = validate_doc_sync(trace_rows, base=args.base) + validate_generated_docs()
 
-    all_errors = spec_errors + secret_errors + impl_errors
+    all_errors = spec_errors + secret_errors + impl_errors + doc_errors
     if all_errors:
         print(f"FAILED with {len(all_errors)} governance error(s):")
         for e in all_errors:
@@ -399,6 +689,8 @@ def main() -> int:
     print("[spec]   Schema, REQ-FH-011 authority, IDs, dependencies, and trace-matrix OK.")
     print("[secret] REQ-FH-012 .gitignore & repository secret scan OK.")
     print("[tests]  REQ-FH-013 traceability & anti-hollow-test AST check OK.")
+    print("[docs]   REQ-FH-014 component coverage & doc-impact OK.")
+    print("[docs]   REQ-FH-017 generated README endpoints & .env.example OK.")
 
     rc = run_offline_tests()
     if rc != 0:

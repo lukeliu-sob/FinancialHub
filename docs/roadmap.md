@@ -4,9 +4,9 @@
 
 ## Current Status (2026-12-17)
 
-- **GitHub Repo**: `https://github.com/lukeliu-sob/FinancialHub` (private; v1 governance baseline pushed at `3fc4a36`).
-- **Governance Gate**: `python scripts/gate.py` passing (all 13 requirements `REQ-FH-001..013` `implemented`, static/AST checks & offline test suites OK).
-- **Working Tree Note**: M3.1 + M3.2 committed at `2599746`; M3.3 + M3.4 implemented and verified locally.
+- **GitHub Repo**: `https://github.com/lukeliu-sob/FinancialHub` (private). Governance (REQ-FH-014..017) and M3.5 work is on local branch `chore/doc-sync-gate`, not yet merged into `main` or pushed.
+- **Governance Gate**: `python scripts/gate.py` passing (all 18 requirements `REQ-FH-001..018` `implemented`, 236 offline tests passing, documentation-sync and generated-docs checks included).
+- **Active Work**: M3.5 implemented (`docs/architecture/dashboard-and-intelligence-refresh-plan.md`) — dark-theme sidebar Dashboard and end-to-end intelligence refresh/display verified locally.
 
 ---
 
@@ -19,6 +19,8 @@
 | **M3.2** | Dual-mode async DB (`UTCDateTime`, `MarketFetchCoverageORM`), `ReadThroughStore`, Wave 1 Market & Intelligence providers/collectors (incl. Zhihu Open Platform), `QuantExporter` (`as_of_ts` + Parquet) | `REQ-FH-001`, `REQ-FH-005`, `REQ-FH-006`, `REQ-FH-008`, `REQ-FH-009` (`implemented`) | ✅ Done |
 | **M3.3** | FastAPI REST/SSE app, deterministic disclaimer middleware, cloud auth & rate limiting, OpenAI-compatible LLM Gateway (default Ollama, Fail-Closed when `LLM_ENABLED=false`), prompt-injection guardrails + Mock LLM adversarial tests | `REQ-FH-002`, `REQ-FH-003`, `REQ-FH-004`, `REQ-FH-007` (`implemented`) | ✅ Done |
 | **M3.4** | Vue 3 + TypeScript + Vite frontend (`UIMode.BEGINNER` default + `UIMode.PRO` toggle, `T1`/`T2`/`T3` credibility badges), resident `backend/worker/` scheduler, `Dockerfile` + `docker-compose.yml` | `REQ-FH-010` (`implemented`) | ✅ Done |
+| **M3.5** | Dark-theme sidebar Dashboard (`金融产品查询` / `新闻汇总` / `我的关注`), remove frontend quant export button, wire `POST /api/v1/intelligence/refresh` & per-symbol news ingestion (`docs/architecture/dashboard-and-intelligence-refresh-plan.md`) | `REQ-FH-015`, `REQ-FH-016`, `REQ-FH-018` (`implemented`); builds on `REQ-FH-006`, `REQ-FH-009`, `REQ-FH-010` | ✅ Done |
+| **Gov-1** | Documentation sync enforcement: bidirectional trace coverage + `spec/doc-map.yaml` doc-impact check, commit-msg & Claude Code Stop hooks, generated README endpoint table and `.env.example` keys (`scripts/gen_docs.py`) | `REQ-FH-014`, `REQ-FH-017` (`implemented`) | ✅ Done |
 | **Stage 4** | Cloud VPS Docker Compose deployment, attach local/private LLM, run `tests/live/` evaluation suites & log to `docs/architecture/evaluation-logbook.md` | — | ⬜ Pending |
 
 ---
@@ -27,9 +29,7 @@
 1. Load minimal baseline via `AGENTS.md`:
    ```bash
    python scripts/spec_query.py --invariants
-   python scripts/spec_query.py --component backend/ai/gateway.py
-   python scripts/spec_query.py --component backend/api/
    ```
-2. Commit & push M3.1 + M3.2 if not yet committed (`git status --short` — confirm `.env` stays ignored).
-3. Implement **M3.3** (`backend/ai/gateway.py`, `backend/ai/guardrails.py`, `backend/api/middleware.py`, `backend/api/auth.py`, `backend/api/app.py`, `backend/api/view_models.py`), then dispatch independent `adversarial-qa` subagents to review & write offline tests before running `python scripts/gate.py`.
-4. Note: `local-opus-reviewer` (`review_with_opus`) timed out on this machine in the previous session; use `adversarial-qa` subagents (or verify `local-opus` CLI separately) to avoid >1 min stalls.
+2. Enable git hooks once per clone: `git config core.hooksPath .githooks`.
+3. Merge `chore/doc-sync-gate` into `main`, then proceed to Stage 4 live evaluation and deployment.
+4. CI (`.github/workflows/governance-gate.yml`) runs on the first push / PR; check its first run.

@@ -9,6 +9,10 @@ Every `type: invariant` entry in `spec/requirements.yaml` must be enforced in de
 | `REQ-FH-011` | No self-approval by AI, no approval fields on `proposed`, no `deprecated`/`retired` dependencies | `scripts/gate.py` (`validate_spec`) | `tests/offline/adversarial/test_gate_spec_authority.py` |
 | `REQ-FH-012` | Zero hardcoded secrets / `.env` value leaks in repo + `.env` excluded in `.gitignore` | `scripts/gate.py` (`scan_secrets`) | `tests/offline/adversarial/test_gate_secret_scan.py` |
 | `REQ-FH-013` | Every `implemented` REQ has existing component & non-hollow tests (AST assertion check) | `scripts/gate.py` (`validate_implemented_and_tests`) | `tests/offline/adversarial/test_gate_anti_hollow_tests.py` |
+| `REQ-FH-014` | Every backend/frontend source file is traced or allowlisted with a reason; code changes matched by `spec/doc-map.yaml` ship with a mapped doc change or a `Docs-Impact: none - <reason>` waiver | `scripts/gate.py` (`validate_doc_sync`), run by `.githooks/commit-msg` and the Claude Code Stop hook in `.claude/settings.json` | `tests/offline/adversarial/test_gate_doc_sync.py` |
+| `REQ-FH-017` | README endpoint table equals `create_app()` routes; `.env.example` keys equal env vars read in `backend/` plus `env_compose_only` in `spec/doc-map.yaml` | `scripts/gen_docs.py` (`check_generated_docs`), called by `scripts/gate.py` (`validate_generated_docs`) | `tests/offline/adversarial/test_gate_generated_docs.py` |
+
+Enforcement points for Type A checks: local `python scripts/gate.py`, the git `commit-msg` hook (`.githooks/`), the Claude Code Stop hook (`.claude/settings.json`), and CI (`.github/workflows/governance-gate.yml`, runs `gate.py --base` on pull requests and pushes to `main`).
 
 ## Type B — Runtime Invariants (System & Embedded LLM Governance)
 

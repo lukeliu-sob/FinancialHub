@@ -17,6 +17,7 @@ def _sanitize_error(exc: Exception) -> str:
 
 from sqlalchemy import select
 
+from backend.core.config import Settings
 from backend.core.models import CredibilityTier, IntelligenceItem
 from backend.providers.base import BaseIntelligenceCollector, ProviderUnavailableError
 from backend.storage.database import DatabaseManager, IntelligenceItemORM
@@ -184,3 +185,37 @@ class IntelligencePipeline:
                 )
                 for r in rows
             ]
+
+
+def build_default_pipeline(db: DatabaseManager, settings: Settings) -> IntelligencePipeline:
+    """Construct the standard Wave 1 IntelligencePipeline shared by API and worker."""
+    from backend.providers.news.collectors import (
+        EODHDNewsCollector,
+        HackerNewsCollector,
+        RSSIntelligenceCollector,
+        Sina7x24Collector,
+        ZhihuOpenPlatformCollector,
+    )
+
+    collectors: list[BaseIntelligenceCollector] = [
+        RSSIntelligenceCollector(
+            source_id="fed_press_rss",
+            feed_url="https://www.federalreserve.gov/feeds/press_all.xml",
+            credibility_tier=CredibilityTier.T1_OFFICIAL,
+            category="macro",
+        ),
+        RSSIntelligenceCollector(
+            source_id="cnbc_markets_rss",
+            feed_url="https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664",
+            credibility_tier=CredibilityTier.T2_MEDIA,
+            category="general",
+        ),
+        Sina7x24Collector(),
+        HackerNewsCollector(),
+    ]
+    if settings.eodhd_api_key:
+        collectors.append(EODHDNewsCollector(api_key=settings.eodhd_api_key))
+    if settings.zhihu_access_secret:
+        collectors.append(ZhihuOpenPlatformCollector(access_secret=settings.zhihu_access_secret))
+
+    return IntelligencePipeline(db, collectors)

@@ -1,6 +1,15 @@
 export type UIMode = "beginner" | "pro";
 
+export type NavSection = "market" | "news" | "watchlist";
+
 export type CredibilityTier = "T1_OFFICIAL" | "T2_MEDIA" | "T3_SOCIAL";
+
+export interface HealthResponse {
+  status: string;
+  llm_enabled: boolean;
+  auth_enabled: boolean;
+  timestamp_utc: string;
+}
 
 export interface CredibilityBadge {
   tier: CredibilityTier;
@@ -27,6 +36,33 @@ export interface IntelligenceCard {
   credibility_badge: CredibilityBadge;
   related_symbols: string[];
   snippet: string;
+}
+
+export interface IntelligenceListResponse {
+  count: number;
+  total_cached: number;
+  tier_counts: Record<CredibilityTier, number>;
+  available_sources: string[];
+  items: IntelligenceCard[];
+  data_timestamp_utc: string;
+  disclaimer?: string;
+}
+
+export interface CollectorRunReportDTO {
+  source_id: string;
+  status: string;
+  fetched_count: number;
+  persisted_count: number;
+  error: string | null;
+}
+
+export interface IntelligenceRefreshResponse {
+  status: string;
+  symbol: string | null;
+  items_persisted: number;
+  duplicates_skipped: number;
+  reports: CollectorRunReportDTO[];
+  data_timestamp_utc: string;
 }
 
 export interface BeginnerMarketView {

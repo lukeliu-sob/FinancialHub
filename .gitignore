@@ -29,6 +29,9 @@ frontend/dist/
 frontend/.vite/
 *.local
 
+# REQ-FH-014 working-tree docs-impact waiver (deleted by .githooks/post-commit)
+.docs-impact
+
 # IDE & OS
 .vscode/
 .idea/

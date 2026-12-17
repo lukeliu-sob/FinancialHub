@@ -15,6 +15,7 @@ Never load the entire `spec/requirements.yaml`, `docs/`, or `spec/adr/` into con
    - Read `spec/glossary.md` for canonical terms and code constants.
 2. **Before editing a component:**
    - Run `python scripts/spec_query.py --component <path>` (or `--list-components` first if unsure) to fetch only the mapped requirement IDs, their transitive `depends_on`, and their trace-matrix verification targets.
+   - Run `python scripts/spec_query.py --docs-for <path> [<path> ...]` and note the docs you must update in the same change (REQ-FH-014, `spec/doc-map.yaml`). Plan the doc edits up front, not at the end.
    - Inspect only the target module's interface contracts (e.g., `base.py`, `models.py`) and the file being modified; do not scan unrelated backend/frontend layers.
 3. **Prompt work:**
    - Read only the active prompt file in `spec/prompts/` and `docs/architecture/evaluation-plan.md`. A prompt change is a requirement change.
@@ -35,11 +36,14 @@ Never load the entire `spec/requirements.yaml`, `docs/`, or `spec/adr/` into con
 - If the spec is silent or ambiguous, stop and ask. Do not guess.
 
 ## Before you finish
-- Run `python scripts/gate.py` and confirm all offline checks pass.
-- Update `spec/trace-matrix.csv` for any component or test you add or move.
+- Run `python scripts/gate.py` and confirm all offline checks pass, including `[docs] REQ-FH-014`.
+- Every new file under `backend/` or `frontend/src/` goes into `spec/trace-matrix.csv` (preferred) or `spec/untraced-allowlist.yaml` with a real reason. Update the matrix for any component or test you move.
+- Never hand-edit generated sections (README `AUTOGEN` blocks, `.env.example` keys); run `python scripts/gen_docs.py` after adding a route or an env var (REQ-FH-017).
+- If a mapped doc truly needs no change, waive it explicitly: a `Docs-Impact: none - <reason>` commit trailer, or for uncommitted work the same line in the gitignored `.docs-impact` file. Never edit `spec/doc-map.yaml` just to silence the check.
+- The git `commit-msg` hook (`git config core.hooksPath .githooks`) and the Claude Code Stop hook enforce this automatically.
 - Answer the five change questions in your handoff / PR summary:
   1. Which spec entries changed?
   2. Which upstream/downstream artifacts are affected?
   3. Are the review gates still intact?
   4. Are new regression tests or human-review changes needed?
-  5. Are all documents in sync?
+  5. Are all documents in sync? List the doc files you changed, or the Docs-Impact waiver reason.

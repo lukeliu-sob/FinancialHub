@@ -10,6 +10,7 @@ Examples:
     python scripts/spec_query.py --component backend/ai/gateway.py
     python scripts/spec_query.py --id REQ-FH-003
     python scripts/spec_query.py --list-components
+    python scripts/spec_query.py --docs-for backend/worker/scheduler.py
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 REQ_FILE = ROOT / "spec" / "requirements.yaml"
 TRACE_FILE = ROOT / "spec" / "trace-matrix.csv"
+DOC_MAP_FILE = ROOT / "spec" / "doc-map.yaml"
 
 
 def load_requirements() -> tuple[list[dict], dict[str, dict]]:
@@ -96,6 +98,11 @@ def main() -> int:
         help="Return specific requirement ID(s) plus transitive depends_on.",
     )
     group.add_argument(
+        "--docs-for",
+        nargs="+",
+        help="List docs that spec/doc-map.yaml (REQ-FH-014) requires you to update when changing these paths.",
+    )
+    group.add_argument(
         "--list-components",
         action="store_true",
         help="List all component paths in spec/trace-matrix.csv with their req IDs.",
@@ -114,6 +121,23 @@ def main() -> int:
     if args.invariants:
         invs = [r for r in reqs if r.get("type") == "invariant"]
         emit({"invariants": invs}, args.format)
+        return 0
+
+    if args.docs_for:
+        sys.path.insert(0, str(ROOT))
+        from scripts.gate import path_matches  # same glob semantics as the gate
+
+        with DOC_MAP_FILE.open("r", encoding="utf-8") as f:
+            rules = (yaml.safe_load(f) or {}).get("rules", []) or []
+        result: dict[str, list[dict]] = {}
+        for raw in args.docs_for:
+            path = normalize_path(raw)
+            result[path] = [
+                {"rule": r.get("name"), "update_one_of": list(r.get("docs") or []), "only_on": r.get("only_on", "any")}
+                for r in rules
+                if path_matches(path, list(r.get("code") or []))
+            ]
+        emit({"docs_for": result}, args.format)
         return 0
 
     if args.list_components:

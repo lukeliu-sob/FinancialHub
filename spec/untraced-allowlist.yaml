@@ -1,0 +1,32 @@
+# REQ-FH-014: source files under backend/ and frontend/src/ that intentionally have no
+# requirement row in spec/trace-matrix.csv. Every entry needs a non-empty reason.
+# scripts/gate.py rejects stale entries (missing files) and entries that are also traced.
+# Prefer adding a trace-matrix row over growing this list.
+untraced:
+  # Shared infrastructure / interface contracts used by several requirements
+  - path: backend/core/config.py
+    reason: Settings loader shared by all components; behaviour covered indirectly by component tests.
+  - path: backend/core/models.py
+    reason: Shared domain models (glossary types); exercised by every component test.
+  - path: backend/providers/base.py
+    reason: Abstract BaseMarketProvider / BaseIntelligenceCollector interface contracts, no behaviour of its own.
+  - path: backend/storage/database.py
+    reason: Database engine/session plumbing underneath backend/storage/market_store.py (REQ-FH-005).
+
+  # Frontend plumbing with no requirement-level behaviour
+  - path: frontend/src/main.ts
+    reason: Vue bootstrap entry point.
+  - path: frontend/src/env.d.ts
+    reason: TypeScript ambient declarations.
+  - path: frontend/src/style.css
+    reason: Global stylesheet.
+  - path: frontend/src/services/apiClient.ts
+    reason: HTTP client for backend API; contract mirrors backend/api/view_models.py.
+  - path: frontend/src/types/api.ts
+    reason: TypeScript types mirroring backend view models.
+
+  # Added during the dashboard/intelligence refresh (docs/architecture/dashboard-and-intelligence-refresh-plan.md)
+  - path: frontend/src/components/SidebarNav.vue
+    reason: Navigation shell component; no requirement-level behaviour.
+  - path: frontend/src/components/WatchlistView.vue
+    reason: Browser-local (localStorage) watchlist UI; REQ-FH-015 covers only the server-side WORKER_WATCHLIST, so no requirement covers this view yet.
