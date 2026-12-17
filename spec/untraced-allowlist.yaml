@@ -12,10 +12,6 @@ untraced:
     reason: Abstract BaseMarketProvider / BaseIntelligenceCollector interface contracts, no behaviour of its own.
   - path: backend/storage/database.py
     reason: Database engine/session plumbing underneath backend/storage/market_store.py (REQ-FH-005).
-  - path: backend/api/app.py
-    reason: FastAPI route wiring; guarded behaviour lives in middleware.py (REQ-FH-004) and auth.py (REQ-FH-007). Mapping pending owner review.
-  - path: backend/worker/scheduler.py
-    reason: Resident ingestion worker; no approved requirement covers scheduling yet (tested by tests/offline/unit/test_worker_scheduler.py). Mapping pending owner review.
 
   # Frontend plumbing with no requirement-level behaviour
   - path: frontend/src/main.ts
@@ -30,9 +26,7 @@ untraced:
     reason: TypeScript types mirroring backend view models.
 
   # Added during the dashboard/intelligence refresh (docs/architecture/dashboard-and-intelligence-refresh-plan.md)
-  - path: frontend/src/components/NewsHubView.vue
-    reason: Dashboard refresh view; requirement mapping pending owner review of the refresh plan.
   - path: frontend/src/components/SidebarNav.vue
     reason: Navigation shell component; no requirement-level behaviour.
   - path: frontend/src/components/WatchlistView.vue
-    reason: Dashboard refresh view; requirement mapping pending owner review of the refresh plan.
+    reason: Browser-local (localStorage) watchlist UI; REQ-FH-015 covers only the server-side WORKER_WATCHLIST, so no requirement covers this view yet.

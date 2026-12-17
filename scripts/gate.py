@@ -23,7 +23,9 @@ Deterministically enforces Type A (AI coding agent) invariants and spec hygiene:
      is a component in spec/trace-matrix.csv or listed in spec/untraced-allowlist.yaml with a reason.
    - Every change set touching a path matched by spec/doc-map.yaml also touches one of the mapped
      docs, or carries a "Docs-Impact: none - <reason>" waiver.
-6. Runs pytest on tests/offline/ if any offline tests exist.
+6. REQ-FH-017 (Generated Docs): README endpoint table and .env.example keys match the code
+   (delegates to scripts/gen_docs.py check_generated_docs).
+7. Runs pytest on tests/offline/ if any offline tests exist.
 
 Usage:
     python scripts/gate.py                      # full gate (spec, secrets, tests, docs vs working tree)
@@ -593,6 +595,21 @@ def validate_doc_sync(
     return errors
 
 
+def validate_generated_docs() -> list[str]:
+    """REQ-FH-017: README endpoint table and .env.example keys match code (see scripts/gen_docs.py)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("fh_gen_docs", ROOT / "scripts" / "gen_docs.py")
+    if spec is None or spec.loader is None:
+        return ["[REQ-FH-017] Unable to load scripts/gen_docs.py"]
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        return [f"[REQ-FH-017] Unable to load scripts/gen_docs.py: {type(exc).__name__}: {exc}"]
+    return module.check_generated_docs()
+
+
 def stop_hook_already_active(stdin_text: str) -> bool:
     """Claude Code sets stop_hook_active when a Stop hook already blocked once; allow stop then to avoid loops."""
     try:
@@ -610,14 +627,17 @@ def run_docs_only(args: argparse.Namespace) -> int:
     errors = validate_doc_sync(
         load_trace_rows(), staged=args.staged, base=args.base, commit_msg_file=args.commit_msg_file
     )
+    errors += validate_generated_docs()
     if not errors:
         print("[docs]   REQ-FH-014 component coverage & doc-impact OK.")
+        print("[docs]   REQ-FH-017 generated README endpoints & .env.example OK.")
         return 0
     stream = sys.stderr if args.claude_stop_hook else sys.stdout
     print(f"FAILED with {len(errors)} documentation-sync error(s):", file=stream)
     for e in errors:
         print(f"  - {e}", file=stream)
-    print("  (see spec/doc-map.yaml; 'python scripts/spec_query.py --docs-for <path>' lists required docs)", file=stream)
+    print("  (see spec/doc-map.yaml; 'python scripts/spec_query.py --docs-for <path>' lists required docs;", file=stream)
+    print("   'python scripts/gen_docs.py' regenerates the README endpoint table and .env.example keys)", file=stream)
     return 2 if args.claude_stop_hook else 1
 
 
@@ -657,7 +677,7 @@ def main(argv: list[str] | None = None) -> int:
     spec_errors, active_by_id, trace_rows = validate_spec()
     secret_errors = scan_secrets()
     impl_errors = validate_implemented_and_tests(active_by_id, trace_rows)
-    doc_errors = validate_doc_sync(trace_rows, base=args.base)
+    doc_errors = validate_doc_sync(trace_rows, base=args.base) + validate_generated_docs()
 
     all_errors = spec_errors + secret_errors + impl_errors + doc_errors
     if all_errors:
@@ -670,6 +690,7 @@ def main(argv: list[str] | None = None) -> int:
     print("[secret] REQ-FH-012 .gitignore & repository secret scan OK.")
     print("[tests]  REQ-FH-013 traceability & anti-hollow-test AST check OK.")
     print("[docs]   REQ-FH-014 component coverage & doc-impact OK.")
+    print("[docs]   REQ-FH-017 generated README endpoints & .env.example OK.")
 
     rc = run_offline_tests()
     if rc != 0:

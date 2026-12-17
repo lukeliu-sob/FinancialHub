@@ -38,6 +38,7 @@ Never load the entire `spec/requirements.yaml`, `docs/`, or `spec/adr/` into con
 ## Before you finish
 - Run `python scripts/gate.py` and confirm all offline checks pass, including `[docs] REQ-FH-014`.
 - Every new file under `backend/` or `frontend/src/` goes into `spec/trace-matrix.csv` (preferred) or `spec/untraced-allowlist.yaml` with a real reason. Update the matrix for any component or test you move.
+- Never hand-edit generated sections (README `AUTOGEN` blocks, `.env.example` keys); run `python scripts/gen_docs.py` after adding a route or an env var (REQ-FH-017).
 - If a mapped doc truly needs no change, waive it explicitly: a `Docs-Impact: none - <reason>` commit trailer, or for uncommitted work the same line in the gitignored `.docs-impact` file. Never edit `spec/doc-map.yaml` just to silence the check.
 - The git `commit-msg` hook (`git config core.hooksPath .githooks`) and the Claude Code Stop hook enforce this automatically.
 - Answer the five change questions in your handoff / PR summary:

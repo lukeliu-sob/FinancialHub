@@ -18,3 +18,7 @@ REQ-FH-010,frontend/src/components/BeginnerDashboard.vue,none,none
 REQ-FH-010,frontend/src/components/ProDashboard.vue,none,none
 REQ-FH-010,frontend/src/components/CredibilityBadge.vue,none,none
 REQ-FH-014,scripts/gate.py,tests/offline/adversarial/test_gate_doc_sync.py,none
+REQ-FH-017,scripts/gen_docs.py,tests/offline/adversarial/test_gate_generated_docs.py,none
+REQ-FH-015,backend/worker/scheduler.py,tests/offline/unit/test_worker_scheduler.py,none
+REQ-FH-016,backend/api/app.py,tests/offline/unit/test_intelligence_api.py,none
+REQ-FH-016,frontend/src/components/NewsHubView.vue,none,none

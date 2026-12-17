@@ -77,6 +77,24 @@ LLM_MODEL=qwen2.5:7b
 3. The stack exposes `frontend` on `127.0.0.1:8080` (`api` is internal-only). Put a TLS reverse proxy (Caddy, Traefik, or Cloudflare Tunnel) in front of `127.0.0.1:8080` so Bearer tokens are always transmitted over HTTPS.
 4. Open the web UI, enter your `AUTH_SECRET` in the **Cloud API Token** field, and click **Set Token**.
 
+## API Endpoints
+
+Generated from `backend.api.app.create_app()` by `python scripts/gen_docs.py` (REQ-FH-017); do not edit by hand. Interactive docs: `/docs` on a running backend.
+
+<!-- AUTOGEN:api-endpoints -->
+| Method | Path |
+|---|---|
+| `POST` | `/api/v1/analysis/{symbol}` |
+| `GET` | `/api/v1/forecast/{symbol}` |
+| `GET` | `/api/v1/health` |
+| `GET` | `/api/v1/intelligence` |
+| `POST` | `/api/v1/intelligence/refresh` |
+| `GET` | `/api/v1/market/{symbol}` |
+| `GET` | `/api/v1/quant/export` |
+| `GET` | `/api/v1/stream/events` |
+| `GET` | `/health` |
+<!-- /AUTOGEN:api-endpoints -->
+
 ## Governance & Verification
 
 - Single source of truth: `spec/requirements.yaml` (validated by `spec/req-schema.json`).
@@ -91,7 +109,8 @@ LLM_MODEL=qwen2.5:7b
 - Local quality gate (spec authority, secret scan, traceability, anti-hollow-test AST check, documentation sync, and offline pytest suite):
   ```bash
   python scripts/gate.py
-  python scripts/gate.py --docs                 # documentation sync only (REQ-FH-014)
+  python scripts/gate.py --docs                 # documentation sync only (REQ-FH-014, REQ-FH-017)
+  python scripts/gen_docs.py                    # regenerate README endpoint table & .env.example keys (REQ-FH-017)
   ```
 - Enable the git hook once per clone so commits that change mapped code without its docs are rejected (waive with a `Docs-Impact: none - <reason>` commit trailer):
   ```bash

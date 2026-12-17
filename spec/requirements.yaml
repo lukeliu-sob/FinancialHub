@@ -115,6 +115,34 @@ requirements:
     deprecated_reason: null
     deprecated_date: null
 
+  - id: REQ-FH-017
+    type: invariant
+    priority: should
+    statement: "The README API endpoint section lists exactly the HTTP method and path pairs registered on the FastAPI app returned by backend.api.app.create_app(), and .env.example declares exactly the environment variable names read through os.getenv in backend/ plus the Docker Compose-only names listed in spec/doc-map.yaml; scripts/gen_docs.py rewrites both generated sections and scripts/gate.py fails when either section differs from the code."
+    fit_criterion:
+      metric: generated_doc_drift_count
+      threshold: "== 0 enforced by scripts/gate.py (scripts/gen_docs.py --check)"
+      method: adversarial_test
+      test_refs:
+        - tests/offline/adversarial/test_gate_generated_docs.py
+    source:
+      - "user-request:2026-12-17#agents-forget-doc-updates"
+      - AGENTS.md
+    obligation_ref: []
+    rationale: "Endpoint lists and environment variable lists mirror code one-to-one, so generating them removes a whole class of stale docs instead of relying on agents to remember. Example of current drift risk: POST /api/v1/intelligence/refresh was added without a README entry."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-014
+    regression_scope:
+      - tests/offline/adversarial/test_gate_generated_docs.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
   # =========================================================================
   # RUNTIME INVARIANTS (Type B: System & Embedded LLM Governance)
   # Enforced in deterministic backend code; never in prompts/config
@@ -394,6 +422,65 @@ requirements:
       - REQ-FH-006
     regression_scope:
       - tests/offline/unit/test_view_models.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-015
+    type: functional
+    priority: must
+    statement: "Each resident worker cycle refreshes OHLCV Bar history for every Canonical Symbol in WORKER_WATCHLIST through Read-Through Persistence, then runs one market-wide Intelligence Collector ingestion and one per-symbol ingestion for each watchlist symbol, so that a failure for one symbol or one source is recorded with secrets redacted and does not stop the remaining symbols, sources, or later cycles."
+    fit_criterion:
+      metric: "worker_cycle_isolation_pass_rate"
+      threshold: "== 1.0 on offline worker scheduler tests"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_worker_scheduler.py
+    source:
+      - "docs/architecture/dashboard-and-intelligence-refresh-plan.md#2.3"
+      - "spec/adr/001-tech-stack-and-deployment.md"
+    obligation_ref: []
+    rationale: "backend/worker/scheduler.py already runs in production compose but no requirement covers it, so it sits on spec/untraced-allowlist.yaml. Per-symbol ingestion is what makes ticker news visible for watchlist symbols."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-005
+      - REQ-FH-006
+      - REQ-FH-012
+    regression_scope:
+      - tests/offline/unit/test_worker_scheduler.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-016
+    type: functional
+    priority: must
+    statement: "GET /api/v1/intelligence filters Intelligence Items by symbol, Credibility Tier, and source_id and returns per-tier counts and available source IDs, and POST /api/v1/intelligence/refresh runs market-wide ingestion or, given a symbol, ingestion for its validated Canonical Symbol, returning per-source persisted and duplicate counts; both routes are subject to authentication and rate limiting when AUTH_ENABLED is true."
+    fit_criterion:
+      metric: "intelligence_api_contract_pass_rate"
+      threshold: "== 1.0 on offline intelligence API tests"
+      method: integration_test
+      test_refs:
+        - tests/offline/unit/test_intelligence_api.py
+    source:
+      - "docs/architecture/dashboard-and-intelligence-refresh-plan.md#2.2"
+    obligation_ref: []
+    rationale: "Collected intelligence was invisible in the UI because no endpoint exposed market-wide news or manual refresh. The refresh endpoint triggers outbound collection, so it needs the same auth and rate limiting as other non-health routes."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
+    status: implemented
+    depends_on:
+      - REQ-FH-006
+      - REQ-FH-007
+      - REQ-FH-009
+    regression_scope:
+      - tests/offline/unit/test_intelligence_api.py
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null

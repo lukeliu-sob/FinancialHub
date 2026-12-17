@@ -33,3 +33,11 @@ entries:
     verified_by: null
     verified_at: null
     notes: "Owner approved in the agent session on 2026-12-17 and asked for implementation; code is in scripts/gate.py, scripts/spec_query.py (--docs-for), .githooks/, .claude/settings.json, spec/untraced-allowlist.yaml. Approval fields in spec/requirements.yaml must be recorded by the owner (agents may not write approved_by)."
+  - date: "2026-12-17"
+    artifact: "spec/requirements.yaml (REQ-FH-015, REQ-FH-016, REQ-FH-017)"
+    origin: "ai-drafted"
+    summary: "Proposed requirements to cover already-written worker scheduling (REQ-FH-015) and intelligence API endpoints (REQ-FH-016) from the dashboard refresh, plus a Type A invariant for generated README endpoint / .env.example sections (REQ-FH-017)."
+    human_verification_status: "approved"
+    verified_by: "project-owner"
+    verified_at: "2026-12-17"
+    notes: "REQ-FH-015/016 describe code another agent already wrote from docs/architecture/dashboard-and-intelligence-refresh-plan.md without an approved requirement; review whether the statements match intended behaviour before approving. REQ-FH-017 approved by the project owner and implemented in scripts/gen_docs.py + scripts/gate.py; REQ-FH-015/016 approved by the project owner on 2026-12-17 and mapped in spec/trace-matrix.csv (status set to implemented by the agent after the owner recorded approval; the code and tests already existed)."
