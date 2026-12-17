@@ -23,7 +23,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/adversarial/test_gate_spec_authority.py
@@ -50,7 +50,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/adversarial/test_gate_secret_scan.py
@@ -77,7 +77,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on:
       - REQ-FH-011
     regression_scope:
@@ -109,7 +109,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/boundary/test_as_of_cutoff.py
@@ -221,7 +221,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/unit/test_read_through_market_store.py
@@ -248,7 +248,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/unit/test_intelligence_pipeline.py
@@ -302,7 +302,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on:
       - REQ-FH-005
     regression_scope:
@@ -330,7 +330,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on:
       - REQ-FH-006
     regression_scope:
