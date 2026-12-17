@@ -5,8 +5,8 @@
 ## Current Status (2026-12-17)
 
 - **GitHub Repo**: `https://github.com/lukeliu-sob/FinancialHub` (private). Governance (REQ-FH-014..018) and M3.5 work merged into `main` via PR #1 (`a216080`).
-- **Governance Gate**: `python scripts/gate.py` passing (all 23 requirements `REQ-FH-001..023` `implemented`, offline tests passing, English-only, documentation-sync and generated-docs checks included).
-- **Active Work**: M4.0-M4.2 implemented on branch `feat/m4-english-search-focus` (English-only repository, NASDAQ Instrument Catalog + search bar + server Watchlist, Focus Items). Next: tune the Focus Item threshold (plan section 8), then draft M4.3 asset-class requirements.
+- **Governance Gate**: `python scripts/gate.py` passing (`REQ-FH-001..022` and `REQ-FH-024` `implemented`, `REQ-FH-023` deprecated, offline tests passing, English-only, documentation-sync and generated-docs checks included).
+- **Active Work**: M4.0-M4.2 implemented on branch `feat/m4-english-search-focus`; catalog now covers NASDAQ, HKEX, SSE and SZSE (about 15,300 instruments). Focus Item threshold lowered to 0.05 (`REQ-FH-024`, plan section 9). Next after that: draft M4.3 asset-class requirements.
 
 ---
 
@@ -22,8 +22,8 @@
 | **M3.5** | Dark-theme sidebar Dashboard (Markets / News Hub / Watchlist), remove frontend quant export button, wire `POST /api/v1/intelligence/refresh` & per-symbol news ingestion (`docs/architecture/dashboard-and-intelligence-refresh-plan.md`) | `REQ-FH-015`, `REQ-FH-016`, `REQ-FH-018` (`implemented`); builds on `REQ-FH-006`, `REQ-FH-009`, `REQ-FH-010` | ✅ Done |
 | **Gov-1** | Documentation sync enforcement: bidirectional trace coverage + `spec/doc-map.yaml` doc-impact check, commit-msg & Claude Code Stop hooks, generated README endpoint table and `.env.example` keys (`scripts/gen_docs.py`) | `REQ-FH-014`, `REQ-FH-017` (`implemented`) | ✅ Done |
 | **M4.0** | English-only repository: gate `[lang]` check, translate UI strings and docs | `REQ-FH-019` (`implemented`) | ✅ Done |
-| **M4.1** | NASDAQ Instrument Catalog (HK-ready), instrument search bar, server-persisted Watchlist (`docs/architecture/m4-instrument-search-and-focus-plan.md`) | `REQ-FH-020`, `REQ-FH-021`, `REQ-FH-022` (`implemented`) | ✅ Done |
-| **M4.2** | "You may want to focus on" Focus Items in the Watchlist view (TF-IDF similarity + SimHash dedup, no LLM) | `REQ-FH-023` (`implemented`; threshold calibration open, see plan section 8) | ✅ Done |
+| **M4.1** | Instrument Catalog (NASDAQ, then HKEX, SSE, SZSE), instrument search bar, server-persisted Watchlist (`docs/architecture/m4-instrument-search-and-focus-plan.md`) | `REQ-FH-020`, `REQ-FH-021`, `REQ-FH-022` (`implemented`) | ✅ Done |
+| **M4.2** | "You may want to focus on" Focus Items in the Watchlist view (TF-IDF similarity + SimHash dedup, no LLM) | `REQ-FH-024` (`implemented`, threshold 0.05; supersedes deprecated `REQ-FH-023`) | ✅ Done |
 | **M4.3** | Asset classes: NASDAQ indices, Nasdaq-100 main continuous futures, per-class Beginner cards | not yet drafted | ⬜ Planned |
 | **Stage 4** | Cloud VPS Docker Compose deployment, attach local/private LLM, run `tests/live/` evaluation suites & log to `docs/architecture/evaluation-logbook.md` | — | ⬜ Pending |
 

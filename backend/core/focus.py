@@ -1,4 +1,4 @@
-"""Deterministic Focus Item ranking for the Watchlist view (REQ-FH-023).
+"""Deterministic Focus Item ranking for the Watchlist view (REQ-FH-024).
 
 No LLM is involved. For each Intelligence Item in the window, the relevance score to a
 Watchlist instrument is 1.0 when the item's related_symbols contain the instrument, and
@@ -19,7 +19,8 @@ from datetime import datetime, timedelta
 from backend.core.models import CredibilityTier, IntelligenceItem
 
 FOCUS_WINDOW = timedelta(hours=72)
-FOCUS_SCORE_THRESHOLD = 0.25
+# REQ-FH-024: calibrated on 1,012 news items (docs/architecture/m4-instrument-search-and-focus-plan.md section 9).
+FOCUS_SCORE_THRESHOLD = 0.05
 FOCUS_MAX_ITEMS = 10
 SIMHASH_MAX_DISTANCE = 3
 ITEM_TEXT_MAX_CHARS = 1000

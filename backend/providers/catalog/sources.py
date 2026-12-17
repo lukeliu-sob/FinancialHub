@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -27,6 +27,20 @@ EODHD_TYPE_TO_ASSET_CLASS: dict[str, AssetClass] = {
     "mutual fund": AssetClass.FUND,
     "index": AssetClass.INDEX,
 }
+
+
+def normalize_hk_code(code: str) -> str | None:
+    """HKEX codes: numeric codes become 4+ digits without extra zeros (700, 0700, 00700 -> 0700).
+
+    EODHD lists legacy rows with an "-OL" suffix (for example 0020-OL, Wheelock, privatized
+    in 2020); they are skipped. Non-numeric codes such as fund identifiers are kept as is.
+    """
+    cleaned = code.strip().upper()
+    if cleaned.endswith("-OL"):
+        return None
+    if cleaned.isdigit():
+        return str(int(cleaned)).zfill(4)
+    return cleaned
 
 
 def map_eodhd_type(raw_type: str | None) -> AssetClass:
@@ -53,6 +67,8 @@ class EODHDExchangeCatalogSource(BaseCatalogSource):
     eodhd_exchange_code: the list to download (e.g. US, HK).
     exchange_filter: keep rows whose "Exchange" field equals this value (None keeps all rows).
     symbol_suffix: Canonical Symbol suffix for the rows (e.g. US, HK).
+    code_normalizer: maps a raw code to the canonical code, or None to skip the row. When two
+        rows map to the same code, the row whose raw code already equals it wins.
     """
 
     source_id = "eodhd_exchange_symbols"
@@ -68,6 +84,7 @@ class EODHDExchangeCatalogSource(BaseCatalogSource):
         symbol_suffix: str = "US",
         client: httpx.AsyncClient | None = None,
         timeout_seconds: float = 60.0,
+        code_normalizer: Callable[[str], str | None] | None = None,
     ) -> None:
         self.api_key = api_key.strip()
         self.listing_exchange = listing_exchange
@@ -76,6 +93,7 @@ class EODHDExchangeCatalogSource(BaseCatalogSource):
         self.symbol_suffix = symbol_suffix
         self._client = client
         self.timeout_seconds = timeout_seconds
+        self.code_normalizer = code_normalizer
 
     async def _download(self) -> Any:
         if not self.api_key:
@@ -96,7 +114,7 @@ class EODHDExchangeCatalogSource(BaseCatalogSource):
         if not isinstance(payload, list):
             raise ProviderUnavailableError("EODHD exchange symbol list returned an unexpected payload.")
 
-        records: list[InstrumentRecord] = []
+        records: dict[str, tuple[bool, InstrumentRecord]] = {}
         skipped = 0
         for row in payload:
             if not isinstance(row, dict):
@@ -104,21 +122,57 @@ class EODHDExchangeCatalogSource(BaseCatalogSource):
                 continue
             if self.exchange_filter is not None and row.get("Exchange") != self.exchange_filter:
                 continue
-            code = str(row.get("Code") or "").strip()
+            raw_code = str(row.get("Code") or "").strip()
+            code = self.code_normalizer(raw_code) if self.code_normalizer else raw_code
+            if not code:
+                skipped += 1
+                continue
             name = str(row.get("Name") or "").strip() or code
             try:
-                records.append(
-                    InstrumentRecord(
-                        symbol=f"{code}.{self.symbol_suffix}",
-                        asset_class=map_eodhd_type(row.get("Type")),
-                        listing_exchange=self.listing_exchange,
-                        name_en=name[:256],
-                        currency=(str(row.get("Currency")).strip() or None) if row.get("Currency") else None,
-                        instrument_type=(str(row.get("Type")).strip()[:64] or None) if row.get("Type") else None,
-                    )
+                rec = InstrumentRecord(
+                    symbol=f"{code}.{self.symbol_suffix}",
+                    asset_class=map_eodhd_type(row.get("Type")),
+                    listing_exchange=self.listing_exchange,
+                    name_en=name[:256],
+                    currency=(str(row.get("Currency")).strip() or None) if row.get("Currency") else None,
+                    instrument_type=(str(row.get("Type")).strip()[:64] or None) if row.get("Type") else None,
                 )
             except ValueError:
                 skipped += 1
+                continue
+            exact = raw_code.upper() == code
+            previous = records.get(rec.symbol)
+            if previous is None or (exact and not previous[0]):
+                records[rec.symbol] = (exact, rec)
         if skipped:
             logger.info("Catalog source %s skipped %d malformed rows", self.listing_exchange, skipped)
-        return records
+        return [rec for _, rec in records.values()]
+
+
+def default_catalog_sources(api_key: str) -> list[BaseCatalogSource]:
+    """Listing exchanges in the Instrument Catalog: NASDAQ, HKEX, SSE and SZSE (REQ-FH-020)."""
+    return [
+        EODHDExchangeCatalogSource(api_key),
+        EODHDExchangeCatalogSource(
+            api_key,
+            listing_exchange="HKEX",
+            eodhd_exchange_code="HK",
+            exchange_filter="HK",
+            symbol_suffix="HK",
+            code_normalizer=normalize_hk_code,
+        ),
+        EODHDExchangeCatalogSource(
+            api_key,
+            listing_exchange="SSE",
+            eodhd_exchange_code="SHG",
+            exchange_filter="SHG",
+            symbol_suffix="SHG",
+        ),
+        EODHDExchangeCatalogSource(
+            api_key,
+            listing_exchange="SZSE",
+            eodhd_exchange_code="SHE",
+            exchange_filter="SHE",
+            symbol_suffix="SHE",
+        ),
+    ]

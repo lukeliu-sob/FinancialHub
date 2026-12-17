@@ -122,7 +122,7 @@ function describeWatchlistError(err: unknown): string {
     authRequired.value = true;
   }
   if (err instanceof ApiError && err.status === 404) {
-    return "Only active NASDAQ catalog instruments can be added to the Watchlist for now.";
+    return "Only active catalog instruments (NASDAQ, HKEX, SSE, SZSE) can be added to the Watchlist.";
   }
   return err instanceof Error ? err.message : String(err);
 }
@@ -143,7 +143,7 @@ async function loadServerWatchlist() {
       }
       clearLegacyWatchlist();
       if (skipped.length) {
-        watchlistNotice.value = `Moved your saved Watchlist to the server. Not in the NASDAQ catalog yet, so not added: ${skipped.join(", ")}.`;
+        watchlistNotice.value = `Moved your saved Watchlist to the server. Not in the Instrument Catalog, so not added: ${skipped.join(", ")}.`;
       }
     }
     watchlistItems.value = resp.items;

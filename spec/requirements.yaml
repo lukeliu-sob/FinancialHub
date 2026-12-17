@@ -650,6 +650,37 @@ requirements:
     origin: ai-drafted
     approved_by: project-owner
     approved_at: "2026-12-17"
+    status: deprecated
+    depends_on:
+      - REQ-FH-022
+      - REQ-FH-006
+      - REQ-FH-016
+    regression_scope:
+      - tests/offline/unit/test_focus_ranking.py
+      - tests/offline/unit/test_intelligence_api.py
+    superseded_by: REQ-FH-024
+    deprecated_reason: "Relevance threshold 0.25 showed only 14% of headline-naming articles in the 2026-12-17 evaluation; replaced by REQ-FH-024 with threshold 0.05."
+    deprecated_date: "2026-12-17"
+
+  - id: REQ-FH-024
+    type: functional
+    priority: should
+    statement: "The Watchlist view shows a 'You may want to focus on' section listing at most 10 Focus Items, each an Intelligence Item from the last 72 hours whose deterministic relevance score to a Watchlist instrument is at least 0.05, where the score is 1.0 when the item's related symbols contain the instrument and otherwise the TF-IDF cosine similarity between the item's title and text and the instrument profile (code and English name); near-duplicate items whose normalized-title 64-bit SimHash differs by at most 3 bits are collapsed into one Focus Item with a source count, items are ordered by score, then Credibility Tier (T1 before T2 before T3), then newest published_at, each Focus Item shows its matched symbol and matched terms, and no LLM is used for scoring or ordering."
+    fit_criterion:
+      metric: "focus_ranking_determinism_dedup_and_calibrated_threshold"
+      threshold: "fixture corpus: relevant items at or above 0.05 and unrelated items below; duplicate cluster collapses to 1 item with correct source count; identical input yields identical order; 0 LLM Gateway calls"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_focus_ranking.py
+    source:
+      - "user-request:2026-12-17#find-better-focus-threshold"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#9-focus-threshold-evaluation"
+    obligation_ref: []
+    rationale: "Supersedes REQ-FH-023, changing only the relevance threshold from 0.25 to 0.05. Offline evaluation on 1,012 English news items (EODHD News for 16 Watchlist and 8 non-Watchlist companies plus local macro items; EODHD symbol tags hidden from the scorer and used as labels): at 0.25 the section caught 14% of articles whose headline names a Watchlist company (6% of all tagged articles); at 0.05 it catches 94% of those (59% of all tagged) while 94% of shown items match a tagged company, the best precision/recall balance between 0.02 and 0.5. Remaining false positives are multi-company market wraps and tickers that are ordinary words (COST, META); handling those would need a separate requirement."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-17"
     status: implemented
     depends_on:
       - REQ-FH-022

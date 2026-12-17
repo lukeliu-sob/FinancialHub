@@ -1,4 +1,4 @@
-"""Offline tests for REQ-FH-023: deterministic Focus Items (TF-IDF + SimHash, no LLM)."""
+"""Offline tests for REQ-FH-024: deterministic Focus Items (TF-IDF + SimHash, no LLM)."""
 
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def test_profile_drops_legal_suffixes() -> None:
 
 def test_draft_constants_match_requirement() -> None:
     assert FOCUS_WINDOW == timedelta(hours=72)
-    assert FOCUS_SCORE_THRESHOLD == 0.25
+    assert FOCUS_SCORE_THRESHOLD == 0.05
     assert FOCUS_MAX_ITEMS == 10
     assert SIMHASH_MAX_DISTANCE == 3
 
@@ -107,8 +107,11 @@ def test_relevant_items_pass_and_unrelated_items_do_not() -> None:
     assert FOCUS_SCORE_THRESHOLD <= tesla.score < 1.0
     assert tesla.matched_terms == ("tesla",)
 
-    # A long, untagged text that mentions Apple once stays below the threshold.
-    assert "Chip stocks rally; Apple among leaders" not in titles
+    # REQ-FH-024: an untagged market wrap naming Apple in its headline now qualifies (it scored
+    # below the old 0.25 threshold), while unrelated macro items still score 0.
+    wrap = next(f for f in focus if f.item.title == "Chip stocks rally; Apple among leaders")
+    assert wrap.symbol == "AAPL.US" and "apple" in wrap.matched_terms
+    assert FOCUS_SCORE_THRESHOLD <= wrap.score < 0.25
 
     # Ordered by score descending.
     assert [f.score for f in focus] == sorted((f.score for f in focus), reverse=True)
@@ -174,7 +177,7 @@ class _NoProvider(BaseMarketProvider):
 
 
 class _ExplodingGateway:
-    """Any LLM use during focus ranking fails the test (REQ-FH-023: no LLM)."""
+    """Any LLM use during focus ranking fails the test (REQ-FH-024: no LLM)."""
 
     enabled = True
     calls = 0
@@ -226,7 +229,7 @@ async def test_focus_api_uses_watchlist_without_llm(tmp_path) -> None:
             resp = await client.get("/api/v1/watchlist/focus")
             assert resp.status_code == 200
             body = resp.json()
-            assert body["window_hours"] == 72 and body["threshold"] == 0.25 and body["max_items"] == 10
+            assert body["window_hours"] == 72 and body["threshold"] == 0.05 and body["max_items"] == 10
             assert [i["card"]["title"] for i in body["items"]] == ["Tesla deliveries beat estimates"]
             first = body["items"][0]
             assert first["symbol"] == "TSLA.US" and first["matched_terms"] == ["tesla"]

@@ -28,7 +28,16 @@
 - Sync runs from the worker (when older than 24 h) and from a CLI command; it upserts and marks missing rows `active = false`. An empty source response raises instead of deactivating the catalog.
 - Verified against a live response on 2026-12-17: the US list has 50,384 rows; 5,438 have `Exchange = NASDAQ` (Common Stock 3,469, ETF 1,173, Warrant 374, Unit 179, Preferred Stock 119, FUND 69, Notes 52, Mutual Fund 3; all USD). `NMFQS` (mutual fund quotation service, 25,096 rows) is excluded. Type mapping: Common/Preferred Stock -> `EQUITY`, ETF -> `ETF`, FUND/Mutual Fund -> `FUND`, Warrant/Unit/Notes -> `OTHER`.
 - Load it once with `python -m backend.worker.catalog_sync`.
-- Next exchange: HKEX via the EODHD `HK` list, using the same interface.
+- Also loaded (2026-12-17), each through the same interface (`default_catalog_sources` in `backend/providers/catalog/sources.py`):
+
+  | Listing exchange | EODHD list | Canonical suffix | Instruments | Notes |
+  |---|---|---|---|---|
+  | NASDAQ | `US` filtered to `Exchange = NASDAQ` | `.US` | 5,438 | |
+  | HKEX | `HK` | `.HK` | 3,066 of 3,803 rows | Numeric codes normalized to 4+ digits (`700`, `0700`, `00700` -> `0700`); 630 short duplicates and 103 legacy `-OL` rows dropped |
+  | SSE | `SHG` | `.SHG` | 2,921 | Includes 9 indices, e.g. `000001.SHG` SSE Composite |
+  | SZSE | `SHE` | `.SHE` | 3,882 | `000001.SHE` is Ping An Bank, kept apart from `000001.SHG` |
+
+  All names in these lists are English, so search stays ASCII-only (REQ-FH-019, REQ-FH-021).
 
 ## 3. Instrument search (REQ-FH-021, M4.1)
 
@@ -43,7 +52,7 @@
 - Worker refreshes persisted Watchlist union `WORKER_WATCHLIST`.
 - Frontend migration: if the server list is empty and `localStorage` has `fh_watchlist_v1`, upload it once, then stop using `localStorage` as the source of truth.
 
-## 5. Focus Items (REQ-FH-023, M4.2)
+## 5. Focus Items (REQ-FH-023, superseded by REQ-FH-024; M4.2)
 
 Deterministic, no LLM, explainable.
 
@@ -54,7 +63,7 @@ Deterministic, no LLM, explainable.
 5. Collapse near-duplicates: 64-bit SimHash of the normalized title, Hamming distance at most 3; keep the highest-tier, earliest item and record the source count.
 6. Order by score, then Credibility Tier, then newest `published_at`; show at most 10 with the matched symbol and matched terms.
 
-Draft values to confirm: 72 h window, 0.25 threshold, 10 items, 3-bit distance.
+Values: 72 h window, threshold 0.05 (REQ-FH-024; was 0.25 in REQ-FH-023), 10 items, 3-bit distance.
 Known limit: Chinese-language items match only through `related_symbols`.
 
 ## 6. Asset classes (M4.3, requirements not yet drafted)
@@ -72,10 +81,27 @@ Known limit: Chinese-language items match only through `related_symbols`.
 
 ## 8. Implementation findings (2026-12-17)
 
-1. **Focus Item threshold calibration (open).** With the approved formula, an item tagged with a Watchlist symbol scores 1.0, but untagged items rarely reach 0.25 because the profile is short (code + name) and the item text is long:
+1. **Focus Item threshold calibration (resolved by REQ-FH-024, see section 9).** With the approved formula, an item tagged with a Watchlist symbol scores 1.0, but untagged items rarely reach 0.25 because the profile is short (code + name) and the item text is long:
    - Synthetic check: "Tesla deliveries beat estimates" (short text) 0.265; "Nvidia halts AI chip shipments to China" plus one paragraph 0.166; a market wrap mentioning Apple once 0.115-0.127.
    - Local database (74 items, 7-symbol sample Watchlist): all 17 items that passed were symbol-tagged; the best untagged score was 0.06.
    - In practice the section is driven by source tags (mostly EODHD News). Options for a follow-up requirement: lower the threshold (for example 0.12), score against the title plus the first sentence only, or replace cosine with profile-term coverage. Each needs a new or superseding requirement.
 2. **Search ties.** Ties inside a rank tier are broken by code (as specified), so "micro" lists ALGM, AMD and HOLO before MSFT. A popularity or market-cap tie-breaker would need a new requirement and a data source.
-3. **Watchlist scope.** Only active catalog instruments can be added, so HK and CN A-share symbols (for example `0700.HK`) cannot be on the server Watchlist until their exchanges are in the catalog. They can still be opened from the search box by typing the full code and pressing Enter, and `WORKER_WATCHLIST` still refreshes them.
+3. **Watchlist scope.** Resolved: HKEX, SSE and SZSE are now in the catalog, so HK and A-share symbols can be added to the server Watchlist.
 4. **Secret in logs (fixed).** httpx logs full request URLs at INFO, including `api_token`. Both worker entry points now set the `httpx` and `httpcore` loggers to WARNING (regression test in `tests/offline/unit/test_instrument_catalog.py`).
+
+## 9. Focus threshold evaluation (2026-12-17)
+
+Method (offline, nothing persisted): 50 recent EODHD News articles each for 16 Watchlist symbols (AAPL, NVDA, MSFT, TSLA, AMZN, GOOGL, META, NFLX, AMD, INTC, COST, PEP, JPM, 0700.HK, 9988.HK, 600519.SHG) and 8 non-Watchlist companies (XOM, KO, PFE, WMT, BA, DIS, NKE, CVX), plus untagged local macro items: 1,012 unique items, 679 tagged with a Watchlist symbol, 315 whose headline names that company. EODHD symbol tags were hidden from the scorer and used as labels. "Precision" = shown items whose chosen symbol is among the item's tags; "headline recall" = share of headline-naming items shown.
+
+| Threshold (current formula) | Shown | Precision | Recall (all tagged) | Headline recall |
+|---|---|---|---|---|
+| 0.02 | 540 | 0.88 | 0.70 | 0.97 |
+| 0.04 | 470 | 0.92 | 0.63 | 0.97 |
+| **0.05** | 427 | **0.94** | 0.59 | **0.94** |
+| 0.08 | 338 | 0.97 | 0.48 | 0.83 |
+| 0.12 | 217 | 0.98 | 0.31 | 0.59 |
+| 0.25 (REQ-FH-023) | 44 | 1.00 | 0.06 | 0.14 |
+
+Variants also tried: title + first sentence (cosine) and title only (cosine) peak at similar F1 but are more threshold-sensitive; idf-weighted profile-term coverage is stable between 0.05 and 0.25 (precision 0.92-0.95, headline recall 0.97-0.99) but loses body-only mentions (recall 0.52). Keeping the approved formula and lowering the threshold to 0.05 gives the best F1 (0.73) with the smallest change, adopted as REQ-FH-024 (approved and implemented 2026-12-17), superseding REQ-FH-023.
+
+Remaining false positives at 0.05 (24 of 427): multi-company market wraps where another mentioned Watchlist company wins, and tickers that are ordinary words (`COST` matches "cost", `META` matches "meta"). The labels are noisy too: some EODHD tags have no textual link to the article.

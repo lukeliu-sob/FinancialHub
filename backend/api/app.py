@@ -7,7 +7,7 @@ Wires together:
 - LLMGateway & prompt-injection guardrails (REQ-FH-002, REQ-FH-003)
 - Beginner/Pro view models (REQ-FH-010)
 - Instrument Catalog search (REQ-FH-021) and server-persisted Watchlist (REQ-FH-022)
-- Deterministic Focus Items for the Watchlist view (REQ-FH-023)
+- Deterministic Focus Items for the Watchlist view (REQ-FH-024)
 """
 
 from __future__ import annotations
@@ -382,7 +382,7 @@ def create_app(
 
     @app.get("/api/v1/watchlist/focus")
     async def get_watchlist_focus() -> dict[str, Any]:
-        # REQ-FH-023: deterministic similarity ranking; no LLM, no ingestion (REQ-FH-018).
+        # REQ-FH-024: deterministic similarity ranking; no LLM, no ingestion (REQ-FH-018).
         now = datetime.now(timezone.utc)
         entries = await watchlist.list_entries()
         info = await catalog.get_many([e.symbol for e in entries])

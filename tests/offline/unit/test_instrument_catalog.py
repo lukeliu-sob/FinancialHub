@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
+import pytest_asyncio
 
 from backend.core.models import AssetClass
 from backend.providers.base import ProviderUnavailableError
@@ -35,10 +36,14 @@ def _source(rows: list[dict], calls: list[str] | None = None) -> EODHDExchangeCa
     return EODHDExchangeCatalogSource("test-key", client=client)
 
 
-async def _catalog(tmp_path) -> InstrumentCatalog:
+@pytest_asyncio.fixture
+async def catalog(tmp_path):
     db = DatabaseManager(f"sqlite+aiosqlite:///{tmp_path / 'catalog.db'}")
     await db.init_db()
-    return InstrumentCatalog(db)
+    try:
+        yield InstrumentCatalog(db)
+    finally:
+        await db.close()
 
 
 def test_eodhd_type_mapping() -> None:
@@ -51,8 +56,7 @@ def test_eodhd_type_mapping() -> None:
 
 
 @pytest.mark.asyncio
-async def test_sync_loads_every_valid_nasdaq_row_and_only_nasdaq(tmp_path) -> None:
-    catalog = await _catalog(tmp_path)
+async def test_sync_loads_every_valid_nasdaq_row_and_only_nasdaq(catalog) -> None:
     calls: list[str] = []
     report = await catalog.sync(_source(US_LIST, calls))
 
@@ -72,8 +76,7 @@ async def test_sync_loads_every_valid_nasdaq_row_and_only_nasdaq(tmp_path) -> No
 
 
 @pytest.mark.asyncio
-async def test_resync_is_idempotent_and_marks_delisted_inactive(tmp_path) -> None:
-    catalog = await _catalog(tmp_path)
+async def test_resync_is_idempotent_and_marks_delisted_inactive(catalog) -> None:
     await catalog.sync(_source(US_LIST))
     second = await catalog.sync(_source(US_LIST))
     assert second.inserted == 0 and second.updated == 5 and second.deactivated == 0
@@ -93,8 +96,7 @@ async def test_resync_is_idempotent_and_marks_delisted_inactive(tmp_path) -> Non
 
 
 @pytest.mark.asyncio
-async def test_empty_source_never_wipes_catalog(tmp_path) -> None:
-    catalog = await _catalog(tmp_path)
+async def test_empty_source_never_wipes_catalog(catalog) -> None:
     await catalog.sync(_source(US_LIST))
     with pytest.raises(CatalogSyncError):
         await catalog.sync(_source([]))
@@ -102,8 +104,7 @@ async def test_empty_source_never_wipes_catalog(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_missing_key_raises_and_staleness_tracks_sync(tmp_path) -> None:
-    catalog = await _catalog(tmp_path)
+async def test_missing_key_raises_and_staleness_tracks_sync(catalog) -> None:
     with pytest.raises(ProviderUnavailableError):
         await EODHDExchangeCatalogSource("").fetch_instruments()
     assert await catalog.is_stale("NASDAQ", timedelta(hours=24)) is True
@@ -129,3 +130,82 @@ async def test_catalog_sync_cli_never_logs_request_urls(monkeypatch, tmp_path) -
     assert rc == 1  # no EODHD key configured
     # REQ-FH-012: httpx INFO lines contain full URLs with api_token, so they must be suppressed.
     assert logging.getLogger("httpx").level == logging.WARNING
+
+
+HK_LIST = [
+    {"Code": "0700", "Name": "Tencent Holdings Ltd", "Exchange": "HK", "Type": "Common Stock", "Currency": "HKD"},
+    {"Code": "700", "Name": "Tencent Holdings Ltd", "Exchange": "HK", "Type": "Common Stock", "Currency": "HKD"},
+    {"Code": "482", "Name": "Sandmartin International Holdings Ltd.", "Exchange": "HK", "Type": "Common Stock", "Currency": "HKD"},
+    {"Code": "01876", "Name": "Budweiser Brewing Co APAC Ltd", "Exchange": "HK", "Type": "Common Stock", "Currency": "HKD"},
+    {"Code": "80016", "Name": "Sun Hung Kai Properties Limited", "Exchange": "HK", "Type": "Common Stock", "Currency": "CNY"},
+    {"Code": "0020-OL", "Name": "WHEELOCK", "Exchange": "HK", "Type": "Common Stock", "Currency": "HKD"},
+    {"Code": "0P00011W8C", "Name": "Da Cheng China Balanced Fund", "Exchange": "HK", "Type": "FUND", "Currency": "HKD"},
+]
+
+
+def test_normalize_hk_code() -> None:
+    from backend.providers.catalog.sources import normalize_hk_code
+
+    assert normalize_hk_code("700") == "0700"
+    assert normalize_hk_code("0700") == "0700"
+    assert normalize_hk_code("00700") == "0700"
+    assert normalize_hk_code("80016") == "80016"
+    assert normalize_hk_code("0020-OL") is None
+    assert normalize_hk_code("0p00011w8c") == "0P00011W8C"
+
+
+@pytest.mark.asyncio
+async def test_hkex_source_dedupes_codes_and_skips_legacy_rows(catalog) -> None:
+    from backend.providers.catalog.sources import default_catalog_sources
+
+    sources = {s.listing_exchange: s for s in default_catalog_sources("test-key")}
+    assert list(sources) == ["NASDAQ", "HKEX", "SSE", "SZSE"]
+    hk = sources["HKEX"]
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json=HK_LIST)
+
+    hk._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    report = await catalog.sync(hk)
+    assert calls == ["/api/exchange-symbol-list/HK"]
+    assert report.listing_exchange == "HKEX" and report.total == 5
+    tencent = await catalog.get("0700.HK")
+    assert tencent is not None and tencent.listing_exchange == "HKEX" and tencent.currency == "HKD"
+    assert await catalog.get("700.HK") is None
+    assert (await catalog.get("0482.HK")).name_en.startswith("Sandmartin")
+    assert (await catalog.get("1876.HK")).name_en.startswith("Budweiser")
+    assert await catalog.get("80016.HK") is not None
+    assert (await catalog.get("0P00011W8C.HK")).asset_class is AssetClass.FUND
+    assert [r.symbol for r in await catalog.search("tencent")] == ["0700.HK"]
+
+
+@pytest.mark.asyncio
+async def test_sse_and_szse_sources_keep_same_code_apart(catalog) -> None:
+    from backend.providers.catalog.sources import default_catalog_sources
+
+    sources = {s.listing_exchange: s for s in default_catalog_sources("test-key")}
+    payloads = {
+        "/api/exchange-symbol-list/SHG": [
+            {"Code": "600519", "Name": "Kweichow Moutai Co Ltd", "Exchange": "SHG", "Type": "Common Stock", "Currency": "CNY"},
+            {"Code": "000001", "Name": "SSE Composite Index", "Exchange": "SHG", "Type": "INDEX", "Currency": "CNY"},
+        ],
+        "/api/exchange-symbol-list/SHE": [
+            {"Code": "000001", "Name": "Ping An Bank Co Ltd", "Exchange": "SHE", "Type": "Common Stock", "Currency": "CNY"},
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=payloads[request.url.path])
+
+    for key in ("SSE", "SZSE"):
+        sources[key]._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    await catalog.sync(sources["SSE"])
+    await catalog.sync(sources["SZSE"])
+    assert (await catalog.get("000001.SHG")).asset_class is AssetClass.INDEX
+    assert (await catalog.get("000001.SHE")).name_en == "Ping An Bank Co Ltd"
+    assert (await catalog.get("600519.SHG")).listing_exchange == "SSE"
+    # A later SZSE sync never deactivates SSE rows that share a code.
+    await catalog.sync(sources["SZSE"])
+    assert (await catalog.get_active("000001.SHG")) is not None

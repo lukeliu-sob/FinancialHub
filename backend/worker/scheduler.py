@@ -18,7 +18,7 @@ from typing import Sequence
 
 from backend.core.config import Settings
 from backend.core.models import CanonicalSymbol
-from backend.providers.catalog.sources import BaseCatalogSource, EODHDExchangeCatalogSource
+from backend.providers.catalog.sources import BaseCatalogSource, default_catalog_sources
 from backend.providers.market.registry import EODHDMarketProvider
 from backend.providers.news.pipeline import (
     IntelligencePipeline,
@@ -232,7 +232,7 @@ def build_default_scheduler(settings: Settings) -> tuple[DatabaseManager, Worker
         interval_seconds=interval,
         watchlist_store=WatchlistStore(db),
         instrument_catalog=InstrumentCatalog(db),
-        catalog_sources=[EODHDExchangeCatalogSource(settings.eodhd_api_key)] if settings.eodhd_api_key else [],
+        catalog_sources=default_catalog_sources(settings.eodhd_api_key) if settings.eodhd_api_key else [],
     )
     return db, scheduler
 

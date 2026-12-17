@@ -34,6 +34,6 @@ REQ-FH-022,backend/storage/watchlist_store.py,tests/offline/unit/test_watchlist_
 REQ-FH-022,backend/api/app.py,tests/offline/unit/test_watchlist_api.py,none
 REQ-FH-022,backend/worker/scheduler.py,tests/offline/unit/test_watchlist_api.py,none
 REQ-FH-022,frontend/src/components/WatchlistView.vue,none,none
-REQ-FH-023,backend/core/focus.py,tests/offline/unit/test_focus_ranking.py,none
-REQ-FH-023,backend/api/app.py,tests/offline/unit/test_focus_ranking.py,none
-REQ-FH-023,frontend/src/components/WatchlistView.vue,none,none
+REQ-FH-024,backend/core/focus.py,tests/offline/unit/test_focus_ranking.py,none
+REQ-FH-024,backend/api/app.py,tests/offline/unit/test_focus_ranking.py,none
+REQ-FH-024,frontend/src/components/WatchlistView.vue,none,none

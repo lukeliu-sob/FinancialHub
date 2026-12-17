@@ -45,12 +45,12 @@ uvicorn backend.api.app:app --reload --host 127.0.0.1 --port 8000
 npm --prefix frontend run dev
 
 # Terminal 3 (optional): Resident background worker for scheduled market & news ingestion.
-# It refreshes WORKER_WATCHLIST plus the server Watchlist, and re-syncs the NASDAQ
+# It refreshes WORKER_WATCHLIST plus the server Watchlist, and re-syncs each exchange in the
 # Instrument Catalog once it is older than 24 hours.
 python -m backend.worker.scheduler
 
-# One-off: load the NASDAQ Instrument Catalog now so search works before the worker runs
-# (requires EODHD_API_KEY; about 5,400 instruments)
+# One-off: load the Instrument Catalog (NASDAQ, HKEX, SSE, SZSE) now so search works before
+# the worker runs (requires EODHD_API_KEY; about 15,300 instruments, 4 EODHD calls)
 python -m backend.worker.catalog_sync
 ```
 

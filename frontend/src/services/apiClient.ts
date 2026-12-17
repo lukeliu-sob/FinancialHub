@@ -193,7 +193,7 @@ export async function fetchWatchlist(apiToken?: string, signal?: AbortSignal): P
   return (await resp.json()) as WatchlistResponse;
 }
 
-/** REQ-FH-023: deterministic Focus Items for the Watchlist view. */
+/** REQ-FH-024: deterministic Focus Items for the Watchlist view. */
 export async function fetchWatchlistFocus(apiToken?: string, signal?: AbortSignal): Promise<WatchlistFocusResponse> {
   const resp = await fetch(`${API_BASE}/api/v1/watchlist/focus`, { headers: buildHeaders(apiToken, false), signal });
   if (!resp.ok) {

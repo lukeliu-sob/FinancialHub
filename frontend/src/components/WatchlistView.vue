@@ -163,7 +163,7 @@ onMounted(() => {
           :watchlist="watchlist"
           id-prefix="watchlist-search"
           label="Find a product to add"
-          placeholder="Search NASDAQ by name or code, then click Add"
+          placeholder="Search NASDAQ, HK or A-shares by name or code"
           @open-symbol="(sym) => emit('open-symbol', sym)"
           @add-symbol="(sym) => emit('add-symbol', sym)"
           @auth-required="emit('auth-required')"
