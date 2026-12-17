@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { downloadQuantExport, safeHref } from "../services/apiClient";
+import { computed } from "vue";
+import { safeHref } from "../services/apiClient";
 import type { ProMarketView } from "../types/api";
 import CredibilityBadge from "./CredibilityBadge.vue";
 
 const props = defineProps<{
   view: ProMarketView;
-  apiToken: string;
+  isWatched: boolean;
+  refreshingNews: boolean;
 }>();
 
-const exporting = ref(false);
-const exportError = ref<string | null>(null);
+const emit = defineEmits<{
+  (e: "toggle-watch", symbol: string): void;
+  (e: "refresh-symbol-news", symbol: string): void;
+  (e: "open-news-hub"): void;
+}>();
 
 const latestSma20 = computed(() => {
   const vals = props.view.indicators.sma20.filter((v): v is number => v !== null);
@@ -40,39 +44,32 @@ const sparklineStats = computed(() => {
 });
 
 const recentBars = computed(() => [...props.view.bars].reverse().slice(0, 15));
-
-async function handleExport() {
-  exporting.value = true;
-  exportError.value = null;
-  try {
-    await downloadQuantExport(props.view.quant_export_endpoint, props.view.symbol, props.apiToken);
-  } catch (err) {
-    exportError.value = err instanceof Error ? err.message : String(err);
-  } finally {
-    exporting.value = false;
-  }
-}
 </script>
 
 <template>
   <section class="dashboard-section">
     <div class="hero-card">
       <div>
-        <span class="mode-pill pro">Pro View</span>
+        <div class="hero-title-row">
+          <span class="mode-pill pro">Pro View</span>
+          <button
+            type="button"
+            class="watch-btn"
+            :class="{ active: isWatched }"
+            @click="emit('toggle-watch', view.symbol)"
+          >
+            {{ isWatched ? "★ 已关注" : "☆ 加入关注" }}
+          </button>
+        </div>
         <h2>{{ view.symbol }}</h2>
         <p class="plain-summary">
-          Full OHLCV history, local technical indicators, and zero-look-ahead <code>as_of_ts</code> quant export.
+          完整 OHLCV 历史数据、本地技术指标（SMA-20 / RSI-14 / 年化波动率）与分层情报视图。
         </p>
       </div>
-      <div class="pro-actions">
-        <button class="btn-primary" :disabled="exporting" @click="handleExport">
-          {{ exporting ? "Exporting..." : "Export Point-in-Time JSON" }}
-        </button>
+      <div class="price-box" v-if="view.latest_price !== null">
+        <div class="price-value">{{ view.latest_price.toFixed(2) }}</div>
+        <div class="muted">最新收盘</div>
       </div>
-    </div>
-
-    <div v-if="exportError" class="error-banner" role="alert">
-      {{ exportError }}
     </div>
 
     <div class="cards-grid">
@@ -103,6 +100,7 @@ async function handleExport() {
     <div class="panel" v-if="sparklineStats">
       <div class="panel-header">
         <h3>Adjusted Close Trajectory ({{ view.bars.length }} bars)</h3>
+        <span class="muted">Min {{ sparklineStats.min.toFixed(2) }} · Max {{ sparklineStats.max.toFixed(2) }}</span>
       </div>
       <svg
         viewBox="0 0 600 120"
@@ -149,13 +147,25 @@ async function handleExport() {
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Intelligence Feed (T1 / T2 / T3)</h3>
+        <h3>个股相关情报 (T1 / T2 / T3)</h3>
+        <div class="panel-actions">
+          <button
+            type="button"
+            class="btn-secondary btn-sm"
+            :disabled="refreshingNews"
+            @click="emit('refresh-symbol-news', view.symbol)"
+          >
+            {{ refreshingNews ? "抓取中..." : "抓取该股新闻" }}
+          </button>
+          <button type="button" class="link-btn" @click="emit('open-news-hub')">查看全市场新闻 →</button>
+        </div>
       </div>
       <ul v-if="view.intelligence_feed.length" class="intel-list">
         <li v-for="(item, idx) in view.intelligence_feed" :key="`${item.source_id}-${idx}`" class="intel-item">
           <div class="intel-top">
             <CredibilityBadge :badge="item.credibility_badge" />
-            <span class="intel-meta">{{ item.source_id }} · UTC: {{ item.published_at }}</span>
+            <span class="source-pill">{{ item.source_id }}</span>
+            <span class="intel-meta">UTC: {{ item.published_at }}</span>
           </div>
           <h4>
             <a
@@ -170,7 +180,9 @@ async function handleExport() {
           </h4>
         </li>
       </ul>
-      <p v-else class="muted">No intelligence items cached for {{ view.symbol }}.</p>
+      <p v-else class="muted">
+        暂无与 {{ view.symbol }} 直接关联的缓存新闻。可点击「抓取该股新闻」立即拉取，或前往「新闻汇总」浏览全市场情报。
+      </p>
     </div>
   </section>
 </template>

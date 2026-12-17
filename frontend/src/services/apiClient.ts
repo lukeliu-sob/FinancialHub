@@ -1,4 +1,12 @@
-import type { AnalysisResponse, MarketViewResponse, UIMode } from "../types/api";
+import type {
+  AnalysisResponse,
+  CredibilityTier,
+  HealthResponse,
+  IntelligenceListResponse,
+  IntelligenceRefreshResponse,
+  MarketViewResponse,
+  UIMode,
+} from "../types/api";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
@@ -45,17 +53,17 @@ async function parseError(resp: Response): Promise<ApiError> {
   const validRetry = retryAfter !== null && Number.isFinite(retryAfter) ? retryAfter : null;
 
   if (resp.status === 401) {
-    return new ApiError(401, "Authentication required. Enter your API token to access cloud endpoints.");
+    return new ApiError(401, "需要认证：请在侧边栏「连接与 Token 设置」中输入有效的 API Token。");
   }
   if (resp.status === 429) {
-    const waitHint = validRetry ? ` Retry after ${validRetry}s.` : "";
-    return new ApiError(429, `Rate limit exceeded.${waitHint}`, validRetry);
+    const waitHint = validRetry ? ` 请在 ${validRetry} 秒后重试。` : "";
+    return new ApiError(429, `请求过于频繁。${waitHint}`, validRetry);
   }
   if (resp.status >= 500) {
-    return new ApiError(resp.status, "Backend service temporarily unavailable. Please try again shortly.");
+    return new ApiError(resp.status, "后端服务暂时不可用，请稍后重试。");
   }
 
-  let detail = `Request failed (${resp.status})`;
+  let detail = `请求失败 (${resp.status})`;
   try {
     const contentType = resp.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
@@ -73,17 +81,31 @@ async function parseError(resp: Response): Promise<ApiError> {
 function assertJsonResponse(resp: Response): void {
   const contentType = (resp.headers.get("content-type") ?? "").toLowerCase();
   if (!contentType.includes("application/json")) {
-    throw new ApiError(resp.status, "Unexpected non-JSON response from API endpoint.");
+    throw new ApiError(resp.status, "服务端返回了非 JSON 响应。");
   }
+}
+
+export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
+  const resp = await fetch(`${API_BASE}/api/v1/health`, { signal });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  assertJsonResponse(resp);
+  return (await resp.json()) as HealthResponse;
 }
 
 export async function fetchMarketView(
   symbol: string,
   mode: UIMode,
   apiToken?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  refreshNews = false
 ): Promise<MarketViewResponse> {
-  const url = `${API_BASE}/api/v1/market/${encodeURIComponent(symbol)}?mode=${encodeURIComponent(mode)}`;
+  const params = new URLSearchParams({ mode });
+  if (refreshNews) {
+    params.set("refresh_news", "true");
+  }
+  const url = `${API_BASE}/api/v1/market/${encodeURIComponent(symbol)}?${params.toString()}`;
   const resp = await fetch(url, { headers: buildHeaders(apiToken, false), signal });
   if (!resp.ok) {
     throw await parseError(resp);
@@ -91,9 +113,57 @@ export async function fetchMarketView(
   assertJsonResponse(resp);
   const data = (await resp.json()) as MarketViewResponse;
   if (!data || (data.mode !== "beginner" && data.mode !== "pro") || typeof data.symbol !== "string") {
-    throw new ApiError(502, "Malformed market view payload from server.");
+    throw new ApiError(502, "服务端返回的行情数据结构异常。");
   }
   return data;
+}
+
+export async function fetchIntelligence(
+  options: {
+    symbol?: string;
+    tier?: CredibilityTier | null;
+    sourceId?: string | null;
+    limit?: number;
+  } = {},
+  apiToken?: string,
+  signal?: AbortSignal
+): Promise<IntelligenceListResponse> {
+  const params = new URLSearchParams();
+  if (options.symbol) params.set("symbol", options.symbol);
+  if (options.tier) params.set("tier", options.tier);
+  if (options.sourceId) params.set("source_id", options.sourceId);
+  if (options.limit) params.set("limit", String(options.limit));
+
+  const qs = params.toString();
+  const url = `${API_BASE}/api/v1/intelligence${qs ? `?${qs}` : ""}`;
+  const resp = await fetch(url, { headers: buildHeaders(apiToken, false), signal });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  assertJsonResponse(resp);
+  return (await resp.json()) as IntelligenceListResponse;
+}
+
+export async function refreshIntelligence(
+  options: { symbol?: string | null; limitPerSource?: number } = {},
+  apiToken?: string,
+  signal?: AbortSignal
+): Promise<IntelligenceRefreshResponse> {
+  const url = `${API_BASE}/api/v1/intelligence/refresh`;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: buildHeaders(apiToken, true),
+    body: JSON.stringify({
+      symbol: options.symbol ?? null,
+      limit_per_source: options.limitPerSource ?? 20,
+    }),
+    signal,
+  });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  assertJsonResponse(resp);
+  return (await resp.json()) as IntelligenceRefreshResponse;
 }
 
 export async function fetchAnalysis(
@@ -114,29 +184,4 @@ export async function fetchAnalysis(
   }
   assertJsonResponse(resp);
   return (await resp.json()) as AnalysisResponse;
-}
-
-export async function downloadQuantExport(
-  endpointPath: string,
-  symbol: string,
-  apiToken?: string
-): Promise<void> {
-  const url = `${API_BASE}${endpointPath}`;
-  const resp = await fetch(url, { headers: buildHeaders(apiToken, false) });
-  if (!resp.ok) {
-    throw await parseError(resp);
-  }
-  assertJsonResponse(resp);
-  const blob = await resp.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = `${symbol.replace(/[^A-Za-z0-9._-]/g, "_")}_quant_export.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
 }

@@ -9,26 +9,31 @@ const props = defineProps<{
   analysis: AnalysisResponse | null;
   analysisError: string | null;
   analyzing: boolean;
+  isWatched: boolean;
+  refreshingNews: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: "run-analysis"): void;
+  (e: "toggle-watch", symbol: string): void;
+  (e: "refresh-symbol-news", symbol: string): void;
+  (e: "open-news-hub"): void;
 }>();
 
 const REASON_LABELS: Record<string, string> = {
-  llm_disabled: "Local AI assistant is currently off",
-  llm_unreachable: "Local AI service is unavailable",
-  llm_timeout: "Local AI service timed out",
-  schema_validation_failed: "AI response did not pass safety checks",
-  numeric_grounding_failed: "AI response was blocked to prevent unverified numbers",
-  tool_whitelist_violation: "AI requested an unauthorized action and was blocked",
+  llm_disabled: "本地 AI 助手当前未启用（安全回退）",
+  llm_unreachable: "本地 AI 服务当前不可达",
+  llm_timeout: "本地 AI 服务响应超时",
+  schema_validation_failed: "AI 输出未通过结构化安全校验",
+  numeric_grounding_failed: "AI 输出已被拦截以防止虚构财务数字",
+  tool_whitelist_violation: "AI 请求了未授权操作并已被拦截",
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  healthy: "Healthy",
-  watch: "Watch",
-  caution: "Caution",
-  neutral: "Neutral",
+  healthy: "健康",
+  watch: "观察",
+  caution: "注意风险",
+  neutral: "中性",
 };
 
 const groundedFactEntries = computed(() => {
@@ -37,8 +42,8 @@ const groundedFactEntries = computed(() => {
 });
 
 function formatReason(reason?: string): string {
-  if (!reason) return "Safe Fallback Mode";
-  return REASON_LABELS[reason] ?? "Safe Fallback Mode";
+  if (!reason) return "安全回退模式";
+  return REASON_LABELS[reason] ?? "安全回退模式";
 }
 </script>
 
@@ -46,7 +51,17 @@ function formatReason(reason?: string): string {
   <section class="dashboard-section">
     <div class="hero-card">
       <div>
-        <span class="mode-pill">Beginner View</span>
+        <div class="hero-title-row">
+          <span class="mode-pill">Beginner View</span>
+          <button
+            type="button"
+            class="watch-btn"
+            :class="{ active: isWatched }"
+            @click="emit('toggle-watch', view.symbol)"
+          >
+            {{ isWatched ? "★ 已关注" : "☆ 加入关注" }}
+          </button>
+        </div>
         <h2>{{ view.symbol }}</h2>
         <p class="plain-summary">{{ view.plain_summary }}</p>
       </div>
@@ -75,9 +90,9 @@ function formatReason(reason?: string): string {
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Guarded AI Narrative</h3>
-        <button class="btn-secondary" :disabled="analyzing" @click="emit('run-analysis')">
-          {{ analyzing ? "Running..." : "Run Analysis" }}
+        <h3>安全受控 AI 解读 (Guarded AI Narrative)</h3>
+        <button type="button" class="btn-secondary" :disabled="analyzing" @click="emit('run-analysis')">
+          {{ analyzing ? "分析中..." : "运行分析" }}
         </button>
       </div>
 
@@ -108,23 +123,37 @@ function formatReason(reason?: string): string {
         </p>
       </div>
       <p v-else class="muted">
-        Click "Run Analysis" to request a grounded summary. When local LLM is disabled, FinancialHub safely returns deterministic facts only.
+        点击「运行分析」生成基于真实行情与新闻的受控解读；当本地 LLM 未启用时，系统将安全返回确定性指标事实。
       </p>
     </div>
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Credibility-Tagged Intelligence</h3>
-        <span class="muted">{{ view.intelligence_feed.length }} item(s)</span>
+        <div>
+          <h3>个股相关情报 ({{ view.intelligence_feed.length }} 条)</h3>
+        </div>
+        <div class="panel-actions">
+          <button
+            type="button"
+            class="btn-secondary btn-sm"
+            :disabled="refreshingNews"
+            @click="emit('refresh-symbol-news', view.symbol)"
+          >
+            {{ refreshingNews ? "抓取中..." : "抓取该股新闻" }}
+          </button>
+          <button type="button" class="link-btn" @click="emit('open-news-hub')">查看全市场新闻 →</button>
+        </div>
       </div>
+
       <div v-if="view.intelligence_feed.length === 0" class="muted">
-        No intelligence items cached for {{ view.symbol }} yet.
+        暂无与 {{ view.symbol }} 直接关联的缓存新闻。可点击「抓取该股新闻」立即拉取，或前往「新闻汇总」浏览全市场宏观情报。
       </div>
       <ul v-else class="intel-list">
         <li v-for="(item, idx) in view.intelligence_feed" :key="`${item.source_id}-${idx}`" class="intel-item">
           <div class="intel-top">
             <CredibilityBadge :badge="item.credibility_badge" />
-            <span class="intel-meta">{{ item.source_id }} · UTC: {{ item.published_at }}</span>
+            <span class="source-pill">{{ item.source_id }}</span>
+            <span class="intel-meta">UTC: {{ item.published_at }}</span>
           </div>
           <h4>
             <a

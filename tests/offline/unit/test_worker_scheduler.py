@@ -190,3 +190,51 @@ def test_worker_sanitize_exception_redacts_api_token_in_urls() -> None:
     redacted = sanitize_exception(exc)
     assert "demo_value_123" not in redacted
     assert "api_token=[REDACTED]" in redacted
+
+
+class _QueryAwareCollector(BaseIntelligenceCollector):
+    source_id = "query_aware_news"
+    source_type = "news_api"
+    credibility_tier = CredibilityTier.T2_MEDIA
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.queries: list[str | None] = []
+
+    async def collect(self, query=None, limit=20):
+        self.queries.append(query)
+        if query is None:
+            return []
+        return [
+            IntelligenceItem(
+                source_id=self.source_id,
+                source_type=self.source_type,
+                credibility_tier=self.credibility_tier,
+                title=f"News for {query}",
+                raw_text=f"Body for {query}",
+                published_at=datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc),
+                related_symbols=[query],
+            )
+        ]
+
+
+@pytest.mark.asyncio
+async def test_worker_scheduler_ingests_per_symbol_watchlist_intelligence(tmp_path) -> None:
+    db = DatabaseManager(f"sqlite+aiosqlite:///{tmp_path / 'worker_sym_intel.db'}")
+    await db.init_db()
+    try:
+        collector = _QueryAwareCollector()
+        scheduler = _scheduler(
+            db,
+            _RecordingMarketProvider(),
+            [collector],
+            watchlist=["AAPL.US", "600519.SHG"],
+            interval_seconds=0.05,
+        )
+        report = await scheduler.run_once()
+        assert collector.queries == [None, "AAPL.US", "600519.SHG"]
+        assert report.symbol_intelligence_summaries["AAPL.US"].items_persisted == 1
+        assert report.symbol_intelligence_summaries["600519.SHG"].items_persisted == 1
+        assert report.symbol_intelligence_errors == {}
+    finally:
+        await db.close()

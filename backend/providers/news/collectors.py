@@ -171,7 +171,9 @@ class EODHDNewsCollector(BaseIntelligenceCollector):
             symbols: list[str] = []
             for sym in row.get("symbols") or []:
                 try:
-                    symbols.append(str(CanonicalSymbol.normalize(str(sym))))
+                    norm_sym = str(CanonicalSymbol.normalize(str(sym)))
+                    if norm_sym not in symbols:
+                        symbols.append(norm_sym)
                 except ValueError:
                     continue
             sentiment_val = None

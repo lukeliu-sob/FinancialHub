@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Literal
 
@@ -20,7 +21,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from backend.ai.gateway import LLMGateway
 from backend.api.auth import AuthAndRateLimitMiddleware, SlidingWindowRateLimiter
@@ -41,7 +42,7 @@ from backend.core.models import (
 )
 from backend.providers.base import ProviderUnavailableError
 from backend.providers.market.registry import EODHDMarketProvider
-from backend.providers.news.pipeline import IntelligencePipeline
+from backend.providers.news.pipeline import IntelligencePipeline, build_default_pipeline
 from backend.quant.exporter import QuantExporter
 from backend.storage.database import DatabaseManager, IntelligenceItemORM
 from backend.storage.market_store import ReadThroughStore
@@ -50,6 +51,11 @@ from backend.storage.market_store import ReadThroughStore
 class AnalysisRequest(BaseModel):
     prompt_task: str = Field(default="Summarize recent price action and news impact.", min_length=1, max_length=500)
     limit_intelligence: int = Field(default=10, ge=0, le=50)
+
+
+class IntelligenceRefreshRequest(BaseModel):
+    symbol: str | None = Field(default=None, max_length=32)
+    limit_per_source: int = Field(default=20, ge=1, le=50)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -66,13 +72,17 @@ async def _load_recent_intelligence(
     *,
     symbol: str | None = None,
     tier: CredibilityTier | None = None,
+    source_id: str | None = None,
     limit: int = 20,
 ) -> list[IntelligenceItem]:
     canonical_filter = str(CanonicalSymbol.normalize(symbol)) if symbol else None
+    source_filter = source_id.strip() if source_id and source_id.strip() else None
     async with db.session_factory() as session:
         stmt = select(IntelligenceItemORM).order_by(IntelligenceItemORM.published_at.desc())
         if tier is not None:
             stmt = stmt.where(IntelligenceItemORM.credibility_tier == tier.value)
+        if source_filter is not None:
+            stmt = stmt.where(IntelligenceItemORM.source_id == source_filter)
         if canonical_filter is not None:
             stmt = stmt.where(IntelligenceItemORM.related_symbols_json.contains(f'"{canonical_filter}"'))
         stmt = stmt.limit(limit * 3)
@@ -110,6 +120,35 @@ async def _load_recent_intelligence(
     return items
 
 
+async def _load_intelligence_facets(
+    db: DatabaseManager,
+    *,
+    symbol: str | None = None,
+) -> tuple[dict[str, int], list[str]]:
+    canonical_filter = str(CanonicalSymbol.normalize(symbol)) if symbol else None
+    tier_counts: dict[str, int] = {
+        CredibilityTier.T1_OFFICIAL.value: 0,
+        CredibilityTier.T2_MEDIA.value: 0,
+        CredibilityTier.T3_SOCIAL.value: 0,
+    }
+    async with db.session_factory() as session:
+        tier_stmt = select(
+            IntelligenceItemORM.credibility_tier,
+            func.count(IntelligenceItemORM.id),
+        ).group_by(IntelligenceItemORM.credibility_tier)
+        src_stmt = select(IntelligenceItemORM.source_id).distinct().order_by(IntelligenceItemORM.source_id.asc())
+        if canonical_filter is not None:
+            like_pattern = f'"{canonical_filter}"'
+            tier_stmt = tier_stmt.where(IntelligenceItemORM.related_symbols_json.contains(like_pattern))
+            src_stmt = src_stmt.where(IntelligenceItemORM.related_symbols_json.contains(like_pattern))
+
+        for tier_val, cnt in (await session.execute(tier_stmt)).all():
+            if tier_val in tier_counts:
+                tier_counts[tier_val] = int(cnt)
+        sources = [str(s) for s in (await session.execute(src_stmt)).scalars().all() if s]
+    return tier_counts, sources
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -126,6 +165,7 @@ def create_app(
     owns_db = db is None
 
     store = market_store or ReadThroughStore(db_mgr, EODHDMarketProvider(api_key=cfg.eodhd_api_key))
+    intel_pipeline = pipeline if pipeline is not None else build_default_pipeline(db_mgr, cfg)
     quant_exporter = exporter or QuantExporter(db_mgr)
     gateway = llm_gateway or LLMGateway.from_settings(cfg)
     limiter = rate_limiter or SlidingWindowRateLimiter(max_requests=60, window_seconds=60.0)
@@ -149,7 +189,7 @@ def create_app(
     app.state.settings = cfg
     app.state.db = db_mgr
     app.state.market_store = store
-    app.state.pipeline = pipeline
+    app.state.pipeline = intel_pipeline
     app.state.exporter = quant_exporter
     app.state.llm_gateway = gateway
 
@@ -187,6 +227,7 @@ def create_app(
         mode: UIMode = Query(default=UIMode.BEGINNER),
         start_date: date | None = Query(default=None),
         end_date: date | None = Query(default=None),
+        refresh_news: bool = Query(default=False),
     ) -> dict[str, Any]:
         try:
             canonical = str(CanonicalSymbol.normalize(symbol))
@@ -206,6 +247,12 @@ def create_app(
                 as_of_ts=datetime.now(timezone.utc),
             )
 
+        if refresh_news:
+            try:
+                await intel_pipeline.run_once(query=canonical, limit_per_source=10)
+            except Exception as exc:
+                logger.warning("On-demand news refresh failed for %s: %s", canonical, type(exc).__name__)
+
         items = await _load_recent_intelligence(db_mgr, symbol=canonical, limit=15)
         view = build_market_view(canonical, bars, items, mode=mode)
         return view.model_dump(mode="json")
@@ -214,7 +261,8 @@ def create_app(
     async def get_intelligence(
         symbol: str | None = Query(default=None),
         tier: CredibilityTier | None = Query(default=None),
-        limit: int = Query(default=20, ge=1, le=100),
+        source_id: str | None = Query(default=None),
+        limit: int = Query(default=50, ge=1, le=200),
     ) -> dict[str, Any]:
         try:
             if symbol:
@@ -222,10 +270,43 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        items = await _load_recent_intelligence(db_mgr, symbol=symbol, tier=tier, limit=limit)
+        items = await _load_recent_intelligence(
+            db_mgr,
+            symbol=symbol,
+            tier=tier,
+            source_id=source_id,
+            limit=limit,
+        )
+        tier_counts, available_sources = await _load_intelligence_facets(db_mgr, symbol=symbol)
         return {
             "count": len(items),
+            "total_cached": sum(tier_counts.values()),
+            "tier_counts": tier_counts,
+            "available_sources": available_sources,
             "items": [to_intelligence_card(item).model_dump(mode="json") for item in items],
+            "data_timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+
+    @app.post("/api/v1/intelligence/refresh")
+    async def refresh_intelligence(request: IntelligenceRefreshRequest | None = None) -> dict[str, Any]:
+        req = request or IntelligenceRefreshRequest()
+        canonical: str | None = None
+        if req.symbol and req.symbol.strip():
+            try:
+                canonical = str(CanonicalSymbol.normalize(req.symbol))
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        summary = await intel_pipeline.run_once(
+            query=canonical,
+            limit_per_source=req.limit_per_source,
+        )
+        return {
+            "status": "ok",
+            "symbol": canonical,
+            "items_persisted": summary.items_persisted,
+            "duplicates_skipped": summary.duplicates_skipped,
+            "reports": [asdict(r) for r in summary.reports],
             "data_timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
 

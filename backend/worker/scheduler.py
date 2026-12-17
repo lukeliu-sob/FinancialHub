@@ -17,17 +17,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Sequence
 
 from backend.core.config import Settings
-from backend.core.models import CanonicalSymbol, CredibilityTier
-from backend.providers.base import BaseIntelligenceCollector
+from backend.core.models import CanonicalSymbol
 from backend.providers.market.registry import EODHDMarketProvider
-from backend.providers.news.collectors import (
-    EODHDNewsCollector,
-    HackerNewsCollector,
-    RSSIntelligenceCollector,
-    Sina7x24Collector,
-    ZhihuOpenPlatformCollector,
+from backend.providers.news.pipeline import (
+    IntelligencePipeline,
+    PipelineRunSummary,
+    build_default_pipeline,
 )
-from backend.providers.news.pipeline import IntelligencePipeline, PipelineRunSummary
 from backend.storage.database import DatabaseManager
 from backend.storage.market_store import ReadThroughStore
 
@@ -50,6 +46,8 @@ class WorkerRunReport:
     symbol_errors: dict[str, str] = field(default_factory=dict)
     intelligence_summary: PipelineRunSummary | None = None
     intelligence_error: str | None = None
+    symbol_intelligence_summaries: dict[str, PipelineRunSummary] = field(default_factory=dict)
+    symbol_intelligence_errors: dict[str, str] = field(default_factory=dict)
 
 
 class WorkerScheduler:
@@ -113,6 +111,8 @@ class WorkerScheduler:
 
         intel_summary: PipelineRunSummary | None = None
         intel_error: str | None = None
+        symbol_intel_summaries: dict[str, PipelineRunSummary] = {}
+        symbol_intel_errors: dict[str, str] = {}
         if not self._stop_event.is_set():
             try:
                 intel_summary = await self.pipeline.run_once()
@@ -121,6 +121,19 @@ class WorkerScheduler:
                 logger.warning("Intelligence pipeline run failed: %s", safe_err)
                 intel_error = safe_err
 
+        for symbol in self.watchlist:
+            if self._stop_event.is_set():
+                break
+            try:
+                symbol_intel_summaries[symbol] = await self.pipeline.run_once(
+                    query=symbol,
+                    limit_per_source=10,
+                )
+            except Exception as exc:
+                safe_err = sanitize_exception(exc)
+                logger.warning("Symbol intelligence run failed for %s: %s", symbol, safe_err)
+                symbol_intel_errors[symbol] = safe_err
+
         return WorkerRunReport(
             started_at=started,
             finished_at=datetime.now(timezone.utc),
@@ -128,6 +141,8 @@ class WorkerScheduler:
             symbol_errors=symbol_errors,
             intelligence_summary=intel_summary,
             intelligence_error=intel_error,
+            symbol_intelligence_summaries=symbol_intel_summaries,
+            symbol_intelligence_errors=symbol_intel_errors,
         )
 
     async def run_forever(self, *, max_cycles: int | None = None) -> list[WorkerRunReport]:
@@ -152,29 +167,7 @@ def build_default_scheduler(settings: Settings) -> tuple[DatabaseManager, Worker
     """Construct a resident WorkerScheduler wired from environment Settings."""
     db = DatabaseManager(settings.database_url)
     store = ReadThroughStore(db, EODHDMarketProvider(api_key=settings.eodhd_api_key))
-
-    collectors: list[BaseIntelligenceCollector] = [
-        RSSIntelligenceCollector(
-            source_id="fed_press_rss",
-            feed_url="https://www.federalreserve.gov/feeds/press_all.xml",
-            credibility_tier=CredibilityTier.T1_OFFICIAL,
-            category="macro",
-        ),
-        RSSIntelligenceCollector(
-            source_id="cnbc_markets_rss",
-            feed_url="https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664",
-            credibility_tier=CredibilityTier.T2_MEDIA,
-            category="general",
-        ),
-        Sina7x24Collector(),
-        HackerNewsCollector(),
-    ]
-    if settings.eodhd_api_key:
-        collectors.append(EODHDNewsCollector(api_key=settings.eodhd_api_key))
-    if settings.zhihu_access_secret:
-        collectors.append(ZhihuOpenPlatformCollector(access_secret=settings.zhihu_access_secret))
-
-    pipeline = IntelligencePipeline(db, collectors)
+    pipeline = build_default_pipeline(db, settings)
     raw_watchlist = os.getenv("WORKER_WATCHLIST", ",".join(DEFAULT_WATCHLIST))
     watchlist = [s.strip() for s in raw_watchlist.split(",") if s.strip()]
     interval = float(os.getenv("WORKER_INTERVAL_SECONDS", "900"))
