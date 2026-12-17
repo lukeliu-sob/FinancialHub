@@ -29,6 +29,7 @@ class Settings:
     llm_timeout_seconds: float = 30.0
     auth_enabled: bool = False
     auth_secret: str = ""
+    trust_proxy_headers: bool = False
 
     def __repr__(self) -> str:
         return (
@@ -61,4 +62,5 @@ class Settings:
             llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "30")),
             auth_enabled=_as_bool(os.getenv("AUTH_ENABLED"), default=False),
             auth_secret=os.getenv("AUTH_SECRET", "").strip(),
+            trust_proxy_headers=_as_bool(os.getenv("TRUST_PROXY_HEADERS"), default=False),
         )

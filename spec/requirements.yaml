@@ -136,7 +136,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/adversarial/test_llm_fail_closed.py
@@ -163,7 +163,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on:
       - REQ-FH-002
     regression_scope:
@@ -191,7 +191,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/unit/test_disclaimer_middleware.py
@@ -275,7 +275,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on: []
     regression_scope:
       - tests/offline/adversarial/test_auth_and_rate_limit.py
@@ -358,7 +358,7 @@ requirements:
     origin: ai-drafted
     approved_by: "project-owner"
     approved_at: "2026-12-17"
-    status: approved
+    status: implemented
     depends_on:
       - REQ-FH-004
       - REQ-FH-005

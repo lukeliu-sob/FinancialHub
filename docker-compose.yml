@@ -1,0 +1,75 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-financialhub}
+      POSTGRES_USER: ${POSTGRES_USER:-financialhub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-financialhub} -d ${POSTGRES_DB:-financialhub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-financialhub}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-financialhub}
+      EODHD_API_KEY: ${EODHD_API_KEY:-}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      SEC_EDGAR_USER_AGENT: ${SEC_EDGAR_USER_AGENT:-FinancialHub research@financialhub.local}
+      ZHIHU_ACCESS_SECRET: ${ZHIHU_ACCESS_SECRET:-}
+      LLM_ENABLED: ${LLM_ENABLED:-false}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      TRUST_PROXY_HEADERS: "true"
+    # Internal-only: all external traffic enters through the frontend Nginx proxy + outer TLS terminator.
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "backend.worker.scheduler"]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-financialhub}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-financialhub}
+      EODHD_API_KEY: ${EODHD_API_KEY:-}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      SEC_EDGAR_USER_AGENT: ${SEC_EDGAR_USER_AGENT:-FinancialHub research@financialhub.local}
+      ZHIHU_ACCESS_SECRET: ${ZHIHU_ACCESS_SECRET:-}
+      WORKER_WATCHLIST: ${WORKER_WATCHLIST:-AAPL.US,0700.HK,600519.SHG}
+      WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-3600}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    # Bound to loopback by default; place a TLS reverse proxy (Caddy/Traefik/Cloudflare) in front on cloud VPS.
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  pgdata:

@@ -1,0 +1,363 @@
+"""FastAPI REST & SSE application for FinancialHub (M3.3).
+
+Wires together:
+- AuthAndRateLimitMiddleware (REQ-FH-007)
+- DisclaimerAndTimestampMiddleware (REQ-FH-004)
+- ReadThroughStore (REQ-FH-005), IntelligencePipeline (REQ-FH-006), QuantExporter (REQ-FH-001)
+- LLMGateway & prompt-injection guardrails (REQ-FH-002, REQ-FH-003)
+- Beginner/Pro view models (REQ-FH-010)
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, AsyncIterator, Literal
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from backend.ai.gateway import LLMGateway
+from backend.api.auth import AuthAndRateLimitMiddleware, SlidingWindowRateLimiter
+from backend.api.middleware import DisclaimerAndTimestampMiddleware
+from backend.api.view_models import UIMode, build_market_view, to_intelligence_card
+from backend.core.config import Settings
+from backend.core.indicators import (
+    compute_annualized_volatility,
+    compute_rsi,
+    compute_sma,
+    extract_adjusted_closes,
+)
+from backend.core.models import (
+    CanonicalSymbol,
+    CredibilityTier,
+    IntelligenceItem,
+    ensure_utc,
+)
+from backend.providers.base import ProviderUnavailableError
+from backend.providers.market.registry import EODHDMarketProvider
+from backend.providers.news.pipeline import IntelligencePipeline
+from backend.quant.exporter import QuantExporter
+from backend.storage.database import DatabaseManager, IntelligenceItemORM
+from backend.storage.market_store import ReadThroughStore
+
+
+class AnalysisRequest(BaseModel):
+    prompt_task: str = Field(default="Summarize recent price action and news impact.", min_length=1, max_length=500)
+    limit_intelligence: int = Field(default=10, ge=0, le=50)
+
+
+def _as_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+logger = logging.getLogger(__name__)
+
+
+async def _load_recent_intelligence(
+    db: DatabaseManager,
+    *,
+    symbol: str | None = None,
+    tier: CredibilityTier | None = None,
+    limit: int = 20,
+) -> list[IntelligenceItem]:
+    canonical_filter = str(CanonicalSymbol.normalize(symbol)) if symbol else None
+    async with db.session_factory() as session:
+        stmt = select(IntelligenceItemORM).order_by(IntelligenceItemORM.published_at.desc())
+        if tier is not None:
+            stmt = stmt.where(IntelligenceItemORM.credibility_tier == tier.value)
+        if canonical_filter is not None:
+            stmt = stmt.where(IntelligenceItemORM.related_symbols_json.contains(f'"{canonical_filter}"'))
+        stmt = stmt.limit(limit * 3)
+        rows = (await session.execute(stmt)).scalars().all()
+
+    items: list[IntelligenceItem] = []
+    for row in rows:
+        try:
+            related = json.loads(row.related_symbols_json) if row.related_symbols_json else []
+            if not isinstance(related, list):
+                related = []
+            if canonical_filter and canonical_filter not in related:
+                continue
+            items.append(
+                IntelligenceItem(
+                    source_id=row.source_id,
+                    source_type=row.source_type,
+                    credibility_tier=CredibilityTier(row.credibility_tier),
+                    title=row.title,
+                    url=row.url,
+                    raw_text=row.raw_text,
+                    published_at=_as_utc(row.published_at),
+                    ingested_at=_as_utc(row.ingested_at),
+                    content_hash=row.content_hash,
+                    related_symbols=related,
+                    category=row.category,
+                    sentiment_score=row.sentiment_score,
+                )
+            )
+        except Exception as exc:
+            logger.warning("Skipping malformed intelligence row id=%s: %s", getattr(row, "id", "?"), type(exc).__name__)
+            continue
+        if len(items) >= limit:
+            break
+    return items
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    db: DatabaseManager | None = None,
+    market_store: ReadThroughStore | None = None,
+    pipeline: IntelligencePipeline | None = None,
+    exporter: QuantExporter | None = None,
+    llm_gateway: LLMGateway | None = None,
+    rate_limiter: SlidingWindowRateLimiter | None = None,
+) -> FastAPI:
+    """Factory creating a configured FinancialHub FastAPI instance."""
+    cfg = settings or Settings.from_env()
+    db_mgr = db or DatabaseManager(cfg.database_url)
+    owns_db = db is None
+
+    store = market_store or ReadThroughStore(db_mgr, EODHDMarketProvider(api_key=cfg.eodhd_api_key))
+    quant_exporter = exporter or QuantExporter(db_mgr)
+    gateway = llm_gateway or LLMGateway.from_settings(cfg)
+    limiter = rate_limiter or SlidingWindowRateLimiter(max_requests=60, window_seconds=60.0)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        await db_mgr.init_db()
+        try:
+            yield
+        finally:
+            if owns_db:
+                await db_mgr.close()
+
+    app = FastAPI(
+        title="FinancialHub API",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    # Store wired services on app.state for inspection/testing
+    app.state.settings = cfg
+    app.state.db = db_mgr
+    app.state.market_store = store
+    app.state.pipeline = pipeline
+    app.state.exporter = quant_exporter
+    app.state.llm_gateway = gateway
+
+    # Middleware execution order (outermost added last):
+    # CORS -> AuthAndRateLimit -> DisclaimerAndTimestamp -> Router
+    app.add_middleware(DisclaimerAndTimestampMiddleware)
+    app.add_middleware(
+        AuthAndRateLimitMiddleware,
+        auth_enabled=cfg.auth_enabled,
+        auth_secret=cfg.auth_secret,
+        rate_limiter=limiter,
+        trust_proxy_headers=cfg.trust_proxy_headers,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+    )
+
+    @app.get("/health")
+    @app.get("/api/v1/health")
+    async def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "llm_enabled": gateway.enabled,
+            "auth_enabled": cfg.auth_enabled,
+            "timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+
+    @app.get("/api/v1/market/{symbol}")
+    async def get_market_view(
+        symbol: str,
+        mode: UIMode = Query(default=UIMode.BEGINNER),
+        start_date: date | None = Query(default=None),
+        end_date: date | None = Query(default=None),
+    ) -> dict[str, Any]:
+        try:
+            canonical = str(CanonicalSymbol.normalize(symbol))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        end_d = end_date or datetime.now(timezone.utc).date()
+        start_d = start_date or (end_d - timedelta(days=90))
+        if start_d > end_d:
+            raise HTTPException(status_code=400, detail="start_date must be <= end_date.")
+
+        try:
+            bars = await store.get_ohlcv(canonical, start_d, end_d)
+        except ProviderUnavailableError:
+            bars = await quant_exporter.export_ohlcv(
+                canonical,
+                as_of_ts=datetime.now(timezone.utc),
+            )
+
+        items = await _load_recent_intelligence(db_mgr, symbol=canonical, limit=15)
+        view = build_market_view(canonical, bars, items, mode=mode)
+        return view.model_dump(mode="json")
+
+    @app.get("/api/v1/intelligence")
+    async def get_intelligence(
+        symbol: str | None = Query(default=None),
+        tier: CredibilityTier | None = Query(default=None),
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> dict[str, Any]:
+        try:
+            if symbol:
+                CanonicalSymbol.normalize(symbol)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        items = await _load_recent_intelligence(db_mgr, symbol=symbol, tier=tier, limit=limit)
+        return {
+            "count": len(items),
+            "items": [to_intelligence_card(item).model_dump(mode="json") for item in items],
+            "data_timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+
+    @app.post("/api/v1/analysis/{symbol}")
+    async def analyze_symbol(symbol: str, request: AnalysisRequest | None = None) -> dict[str, Any]:
+        try:
+            canonical = str(CanonicalSymbol.normalize(symbol))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        req = request or AnalysisRequest()
+        now_utc = datetime.now(timezone.utc)
+        bars = await quant_exporter.export_ohlcv(canonical, as_of_ts=now_utc)
+        closes = extract_adjusted_closes(bars)
+        sma20 = compute_sma(closes, 20) if closes else []
+        rsi14 = compute_rsi(closes, 14) if closes else []
+
+        grounded_facts: dict[str, Any] = {
+            "symbol": canonical,
+            "latest_close": closes[-1] if closes else None,
+            "sma20": next((v for v in reversed(sma20) if v is not None), None),
+            "rsi14": next((v for v in reversed(rsi14) if v is not None), None),
+        }
+        items = await _load_recent_intelligence(db_mgr, symbol=canonical, limit=req.limit_intelligence)
+        result = await gateway.analyze_with_guardrails(
+            req.prompt_task,
+            grounded_facts=grounded_facts,
+            intelligence_items=items,
+        )
+        data_ts = (
+            bars[-1].bar_timestamp.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+            if bars
+            else now_utc.isoformat().replace("+00:00", "Z")
+        )
+        payload = result.model_dump(mode="json")
+        payload["data_timestamp_utc"] = data_ts
+        return payload
+
+    @app.get("/api/v1/forecast/{symbol}")
+    async def forecast_symbol(symbol: str) -> dict[str, Any]:
+        try:
+            canonical = str(CanonicalSymbol.normalize(symbol))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        now_utc = datetime.now(timezone.utc)
+        bars = await quant_exporter.export_ohlcv(canonical, as_of_ts=now_utc)
+        closes = extract_adjusted_closes(bars)
+        sma20 = next((v for v in reversed(compute_sma(closes, 20)) if v is not None), None) if closes else None
+        rsi14 = next((v for v in reversed(compute_rsi(closes, 14)) if v is not None), None) if closes else None
+        vol = compute_annualized_volatility(closes) if len(closes) >= 2 else None
+
+        direction = "neutral"
+        if closes and sma20 is not None:
+            direction = "uptrend" if closes[-1] >= sma20 else "downtrend"
+
+        grounded_facts = {
+            "symbol": canonical,
+            "latest_close": closes[-1] if closes else None,
+            "sma20": sma20,
+            "rsi14": rsi14,
+            "annualized_volatility": vol,
+            "deterministic_signal": direction,
+        }
+        narrative = await gateway.analyze_with_guardrails(
+            f"Explain the deterministic trend signal ({direction}) for {canonical}.",
+            grounded_facts=grounded_facts,
+        )
+        data_ts = (
+            bars[-1].bar_timestamp.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+            if bars
+            else now_utc.isoformat().replace("+00:00", "Z")
+        )
+        return {
+            "symbol": canonical,
+            "deterministic_signal": direction,
+            "grounded_facts": grounded_facts,
+            "narrative": narrative.model_dump(mode="json"),
+            "data_timestamp_utc": data_ts,
+        }
+
+    @app.get("/api/v1/quant/export")
+    async def quant_export(
+        as_of_ts: datetime = Query(...),
+        dataset: Literal["ohlcv", "intelligence"] = Query(default="ohlcv"),
+        symbol: str | None = Query(default=None),
+        tier: CredibilityTier | None = Query(default=None),
+    ) -> dict[str, Any]:
+        try:
+            cutoff = ensure_utc(as_of_ts)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if dataset == "ohlcv":
+            if not symbol:
+                raise HTTPException(status_code=400, detail="symbol is required for dataset=ohlcv.")
+            try:
+                bars = await quant_exporter.export_ohlcv(symbol, as_of_ts=cutoff)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            return {
+                "dataset": "ohlcv",
+                "as_of_ts": cutoff.isoformat().replace("+00:00", "Z"),
+                "count": len(bars),
+                "records": [b.model_dump(mode="json") for b in bars],
+            }
+
+        tiers = [tier] if tier is not None else None
+        try:
+            items = await quant_exporter.export_intelligence(as_of_ts=cutoff, tiers=tiers, symbol=symbol)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "dataset": "intelligence",
+            "as_of_ts": cutoff.isoformat().replace("+00:00", "Z"),
+            "count": len(items),
+            "records": [i.model_dump(mode="json") for i in items],
+        }
+
+    @app.get("/api/v1/stream/events")
+    async def stream_events() -> StreamingResponse:
+        async def event_generator() -> AsyncIterator[str]:
+            payload = {
+                "event": "heartbeat",
+                "status": "ok",
+                "timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            }
+            yield f"event: heartbeat\ndata: {json.dumps(payload)}\n\n"
+
+        return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+    return app
+
+
+app = create_app()

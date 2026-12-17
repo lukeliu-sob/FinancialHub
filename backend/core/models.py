@@ -16,6 +16,7 @@ import re
 from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Any
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -213,6 +214,19 @@ class IntelligenceItem(BaseModel):
     related_symbols: list[str] = Field(default_factory=list)
     category: str = "general"  # ticker | macro | politics | social | general
     sentiment_score: float | None = Field(default=None, ge=-1.0, le=1.0)
+
+    @field_validator("url")
+    @classmethod
+    def _validate_safe_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        parsed = urlparse(cleaned)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("IntelligenceItem.url must be a valid http:// or https:// URL.")
+        return cleaned
 
     @field_validator("published_at", "ingested_at")
     @classmethod

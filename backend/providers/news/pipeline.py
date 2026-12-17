@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Sequence
+
+_SENSITIVE_QUERY_RE = re.compile(r"([?&](?:api_token|api_key|token|key|secret)=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def _sanitize_error(exc: Exception) -> str:
+    msg = f"{type(exc).__name__}: {exc}"
+    return _SENSITIVE_QUERY_RE.sub(r"\1[REDACTED]", msg)
 
 from sqlalchemy import select
 
@@ -80,7 +88,7 @@ class IntelligencePipeline:
                     CollectorRunReport(
                         source_id=collector.source_id,
                         status="failed",
-                        error=str(exc),
+                        error=_sanitize_error(exc),
                     )
                 )
 
