@@ -36,6 +36,9 @@ cloud = [
     "uvicorn[standard]>=0.30",
 ]
 
+[tool.setuptools.packages.find]
+include = ["backend*"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests/offline"]
