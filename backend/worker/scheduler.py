@@ -18,6 +18,7 @@ from typing import Sequence
 
 from backend.core.config import Settings
 from backend.core.models import CanonicalSymbol
+from backend.providers.catalog.sources import BaseCatalogSource, default_catalog_sources
 from backend.providers.market.registry import EODHDMarketProvider
 from backend.providers.news.pipeline import (
     IntelligencePipeline,
@@ -25,7 +26,9 @@ from backend.providers.news.pipeline import (
     build_default_pipeline,
 )
 from backend.storage.database import DatabaseManager
+from backend.storage.instrument_catalog import InstrumentCatalog
 from backend.storage.market_store import ReadThroughStore
+from backend.storage.watchlist_store import WatchlistStore
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +51,10 @@ class WorkerRunReport:
     intelligence_error: str | None = None
     symbol_intelligence_summaries: dict[str, PipelineRunSummary] = field(default_factory=dict)
     symbol_intelligence_errors: dict[str, str] = field(default_factory=dict)
+    cycle_symbols: list[str] = field(default_factory=list)
+    watchlist_error: str | None = None
+    catalog_synced: dict[str, int] = field(default_factory=dict)
+    catalog_errors: dict[str, str] = field(default_factory=dict)
 
 
 class WorkerScheduler:
@@ -62,6 +69,10 @@ class WorkerScheduler:
         lookback_days: int = 7,
         interval_seconds: float = 900.0,
         force_refresh: bool = False,
+        watchlist_store: WatchlistStore | None = None,
+        instrument_catalog: InstrumentCatalog | None = None,
+        catalog_sources: Sequence[BaseCatalogSource] = (),
+        catalog_max_age: timedelta = timedelta(hours=24),
     ) -> None:
         if not math.isfinite(interval_seconds) or interval_seconds <= 0:
             raise ValueError("interval_seconds must be a finite positive number.")
@@ -79,10 +90,45 @@ class WorkerScheduler:
         self.lookback_days = lookback_days
         self.interval_seconds = interval_seconds
         self.force_refresh = force_refresh
+        self.watchlist_store = watchlist_store
+        self.instrument_catalog = instrument_catalog
+        self.catalog_sources = list(catalog_sources)
+        self.catalog_max_age = catalog_max_age
         self._stop_event = asyncio.Event()
 
     def request_stop(self) -> None:
         self._stop_event.set()
+
+    async def _cycle_symbols(self) -> tuple[list[str], str | None]:
+        """REQ-FH-022: union of WORKER_WATCHLIST and the persisted Watchlist, static symbols first."""
+        symbols = list(self.watchlist)
+        if self.watchlist_store is None:
+            return symbols, None
+        try:
+            persisted = await self.watchlist_store.symbols()
+        except Exception as exc:
+            safe_err = sanitize_exception(exc)
+            logger.warning("Loading persisted watchlist failed: %s", safe_err)
+            return symbols, safe_err
+        for sym in persisted:
+            if sym not in symbols:
+                symbols.append(sym)
+        return symbols, None
+
+    async def _sync_catalog_if_stale(self, report_synced: dict[str, int], report_errors: dict[str, str]) -> None:
+        if self.instrument_catalog is None:
+            return
+        for source in self.catalog_sources:
+            if self._stop_event.is_set():
+                return
+            try:
+                if await self.instrument_catalog.is_stale(source.listing_exchange, self.catalog_max_age):
+                    result = await self.instrument_catalog.sync(source)
+                    report_synced[source.listing_exchange] = result.total
+            except Exception as exc:
+                safe_err = sanitize_exception(exc)
+                logger.warning("Catalog sync failed for %s: %s", source.listing_exchange, safe_err)
+                report_errors[source.listing_exchange] = safe_err
 
     async def run_once(self) -> WorkerRunReport:
         """Execute one full ingestion cycle with per-symbol and pipeline failure isolation."""
@@ -92,8 +138,12 @@ class WorkerScheduler:
 
         symbols_refreshed: dict[str, int] = {}
         symbol_errors: dict[str, str] = {}
+        catalog_synced: dict[str, int] = {}
+        catalog_errors: dict[str, str] = {}
+        await self._sync_catalog_if_stale(catalog_synced, catalog_errors)
+        cycle_symbols, watchlist_error = await self._cycle_symbols()
 
-        for symbol in self.watchlist:
+        for symbol in cycle_symbols:
             if self._stop_event.is_set():
                 break
             try:
@@ -121,7 +171,7 @@ class WorkerScheduler:
                 logger.warning("Intelligence pipeline run failed: %s", safe_err)
                 intel_error = safe_err
 
-        for symbol in self.watchlist:
+        for symbol in cycle_symbols:
             if self._stop_event.is_set():
                 break
             try:
@@ -143,6 +193,10 @@ class WorkerScheduler:
             intelligence_error=intel_error,
             symbol_intelligence_summaries=symbol_intel_summaries,
             symbol_intelligence_errors=symbol_intel_errors,
+            cycle_symbols=cycle_symbols,
+            watchlist_error=watchlist_error,
+            catalog_synced=catalog_synced,
+            catalog_errors=catalog_errors,
         )
 
     async def run_forever(self, *, max_cycles: int | None = None) -> list[WorkerRunReport]:
@@ -176,12 +230,18 @@ def build_default_scheduler(settings: Settings) -> tuple[DatabaseManager, Worker
         pipeline=pipeline,
         watchlist=watchlist,
         interval_seconds=interval,
+        watchlist_store=WatchlistStore(db),
+        instrument_catalog=InstrumentCatalog(db),
+        catalog_sources=default_catalog_sources(settings.eodhd_api_key) if settings.eodhd_api_key else [],
     )
     return db, scheduler
 
 
 async def _main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # REQ-FH-012: httpx logs full request URLs at INFO, which include api_token query parameters.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     settings = Settings.from_env()
     db, scheduler = build_default_scheduler(settings)
     await db.init_db()

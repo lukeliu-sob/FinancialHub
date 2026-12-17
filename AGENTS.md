@@ -29,6 +29,7 @@ Never load the entire `spec/requirements.yaml`, `docs/`, or `spec/adr/` into con
 - Do not build on `deprecated` entries: no new code, `depends_on`, or `test_refs` pointing at them.
 - Draft new requirements only as `status: proposed`, `origin: ai-drafted`. **Never fill in `approved_by` or `approved_at`.**
 - Never edit `statement` or `fit_criterion` of an approved entry; propose a new entry that supersedes it.
+- Write all code, comments, UI strings, tests, specs and docs in English (REQ-FH-019). Chinese source field names or fixture data in `backend/providers/` or `tests/` need an inline `lang-exempt: <reason>` marker.
 - Use glossary terms and their code constants (`spec/glossary.md`); do not invent new terms.
 - Enforce invariants in deterministic Python code, never in prompts or configuration.
 - Never hardcode or print secrets (such as `.env` API keys) in code, logs, tests, or responses.

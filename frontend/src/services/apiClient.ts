@@ -4,8 +4,11 @@ import type {
   HealthResponse,
   IntelligenceListResponse,
   IntelligenceRefreshResponse,
+  InstrumentSearchResponse,
   MarketViewResponse,
   UIMode,
+  WatchlistFocusResponse,
+  WatchlistResponse,
 } from "../types/api";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -53,17 +56,17 @@ async function parseError(resp: Response): Promise<ApiError> {
   const validRetry = retryAfter !== null && Number.isFinite(retryAfter) ? retryAfter : null;
 
   if (resp.status === 401) {
-    return new ApiError(401, "需要认证：请在侧边栏「连接与 Token 设置」中输入有效的 API Token。");
+    return new ApiError(401, "Authentication required: enter a valid API token under \"Connection & Token Settings\" in the sidebar.");
   }
   if (resp.status === 429) {
-    const waitHint = validRetry ? ` 请在 ${validRetry} 秒后重试。` : "";
-    return new ApiError(429, `请求过于频繁。${waitHint}`, validRetry);
+    const waitHint = validRetry ? ` Retry in ${validRetry} seconds.` : "";
+    return new ApiError(429, `Too many requests.${waitHint}`, validRetry);
   }
   if (resp.status >= 500) {
-    return new ApiError(resp.status, "后端服务暂时不可用，请稍后重试。");
+    return new ApiError(resp.status, "Backend service is temporarily unavailable. Please try again later.");
   }
 
-  let detail = `请求失败 (${resp.status})`;
+  let detail = `Request failed (${resp.status})`;
   try {
     const contentType = resp.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
@@ -81,7 +84,7 @@ async function parseError(resp: Response): Promise<ApiError> {
 function assertJsonResponse(resp: Response): void {
   const contentType = (resp.headers.get("content-type") ?? "").toLowerCase();
   if (!contentType.includes("application/json")) {
-    throw new ApiError(resp.status, "服务端返回了非 JSON 响应。");
+    throw new ApiError(resp.status, "Server returned a non-JSON response.");
   }
 }
 
@@ -109,7 +112,7 @@ export async function fetchMarketView(
   assertJsonResponse(resp);
   const data = (await resp.json()) as MarketViewResponse;
   if (!data || (data.mode !== "beginner" && data.mode !== "pro") || typeof data.symbol !== "string") {
-    throw new ApiError(502, "服务端返回的行情数据结构异常。");
+    throw new ApiError(502, "Server returned malformed market data.");
   }
   return data;
 }
@@ -160,6 +163,62 @@ export async function refreshIntelligence(
   }
   assertJsonResponse(resp);
   return (await resp.json()) as IntelligenceRefreshResponse;
+}
+
+/** REQ-FH-021: catalog-only instrument search (max 20 results). */
+export async function searchInstruments(
+  query: string,
+  apiToken?: string,
+  signal?: AbortSignal
+): Promise<InstrumentSearchResponse> {
+  const params = new URLSearchParams({ q: query });
+  const resp = await fetch(`${API_BASE}/api/v1/instruments/search?${params.toString()}`, {
+    headers: buildHeaders(apiToken, false),
+    signal,
+  });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  assertJsonResponse(resp);
+  return (await resp.json()) as InstrumentSearchResponse;
+}
+
+/** REQ-FH-022: server-persisted Watchlist. */
+export async function fetchWatchlist(apiToken?: string, signal?: AbortSignal): Promise<WatchlistResponse> {
+  const resp = await fetch(`${API_BASE}/api/v1/watchlist`, { headers: buildHeaders(apiToken, false), signal });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  assertJsonResponse(resp);
+  return (await resp.json()) as WatchlistResponse;
+}
+
+/** REQ-FH-024: deterministic Focus Items for the Watchlist view. */
+export async function fetchWatchlistFocus(apiToken?: string, signal?: AbortSignal): Promise<WatchlistFocusResponse> {
+  const resp = await fetch(`${API_BASE}/api/v1/watchlist/focus`, { headers: buildHeaders(apiToken, false), signal });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  assertJsonResponse(resp);
+  return (await resp.json()) as WatchlistFocusResponse;
+}
+
+async function mutateWatchlist(method: "PUT" | "DELETE", symbol: string, apiToken?: string): Promise<WatchlistResponse> {
+  const url = `${API_BASE}/api/v1/watchlist/${encodeURIComponent(symbol)}`;
+  const resp = await fetch(url, { method, headers: buildHeaders(apiToken, false) });
+  if (!resp.ok) {
+    throw await parseError(resp);
+  }
+  assertJsonResponse(resp);
+  return (await resp.json()) as WatchlistResponse;
+}
+
+export function addWatchlistSymbol(symbol: string, apiToken?: string): Promise<WatchlistResponse> {
+  return mutateWatchlist("PUT", symbol, apiToken);
+}
+
+export function removeWatchlistSymbol(symbol: string, apiToken?: string): Promise<WatchlistResponse> {
+  return mutateWatchlist("DELETE", symbol, apiToken);
 }
 
 export async function fetchAnalysis(

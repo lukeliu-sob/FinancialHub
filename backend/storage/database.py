@@ -12,6 +12,7 @@ from pathlib import Path
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Date,
     DateTime,
     Float,
@@ -140,6 +141,35 @@ class IntelligenceItemORM(Base):
     related_symbols_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     category: Mapped[str] = mapped_column(String(32), nullable=False, default="general")
     sentiment_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class InstrumentORM(Base):
+    """Instrument Catalog entry (REQ-FH-020); rows are deactivated, never deleted, on delisting."""
+
+    __tablename__ = "instruments"
+    __table_args__ = (
+        Index("ix_instruments_code", "code"),
+        Index("ix_instruments_exchange_active", "listing_exchange", "active"),
+    )
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    asset_class: Mapped[str] = mapped_column(String(16), nullable=False)
+    listing_exchange: Mapped[str] = mapped_column(String(32), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(256), nullable=False)
+    currency: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    instrument_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
+
+
+class WatchlistEntryORM(Base):
+    """Server-persisted Watchlist entry (REQ-FH-022)."""
+
+    __tablename__ = "watchlist"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    added_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
 
 
 class DatabaseManager:

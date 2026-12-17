@@ -23,3 +23,17 @@ REQ-FH-015,backend/worker/scheduler.py,tests/offline/unit/test_worker_scheduler.
 REQ-FH-016,backend/api/app.py,tests/offline/unit/test_intelligence_api.py,none
 REQ-FH-016,frontend/src/components/NewsHubView.vue,none,none
 REQ-FH-018,backend/api/app.py,tests/offline/adversarial/test_intelligence_refresh_guard.py,none
+REQ-FH-019,scripts/gate.py,tests/offline/adversarial/test_gate_language.py,none
+REQ-FH-020,backend/storage/instrument_catalog.py,tests/offline/unit/test_instrument_catalog.py,none
+REQ-FH-020,backend/providers/catalog/sources.py,tests/offline/unit/test_instrument_catalog.py,none
+REQ-FH-020,backend/worker/catalog_sync.py,tests/offline/unit/test_instrument_catalog.py,none
+REQ-FH-021,backend/storage/instrument_catalog.py,tests/offline/unit/test_instrument_search.py,none
+REQ-FH-021,backend/api/app.py,tests/offline/unit/test_instrument_search.py,none
+REQ-FH-021,frontend/src/components/InstrumentSearch.vue,none,none
+REQ-FH-022,backend/storage/watchlist_store.py,tests/offline/unit/test_watchlist_api.py,none
+REQ-FH-022,backend/api/app.py,tests/offline/unit/test_watchlist_api.py,none
+REQ-FH-022,backend/worker/scheduler.py,tests/offline/unit/test_watchlist_api.py,none
+REQ-FH-022,frontend/src/components/WatchlistView.vue,none,none
+REQ-FH-024,backend/core/focus.py,tests/offline/unit/test_focus_ranking.py,none
+REQ-FH-024,backend/api/app.py,tests/offline/unit/test_focus_ranking.py,none
+REQ-FH-024,frontend/src/components/WatchlistView.vue,none,none

@@ -54,11 +54,11 @@ Live endpoint probes against `eodhd.com` revealed the exact entitlements of the 
 | Source | Official API (2026) | Scraping Feasibility | Live Probe | Recommendation |
 |---|---|---|---|---|
 | **Hacker News (Algolia API)** | Free, open REST | N/A (official API) | **200 OK** (474 ms) | **Include in Wave 1** for US tech/AI/macro sentiment (`hn.algolia.com/api/v1/`). Zero anti-bot friction. |
-| **Zhihu Open Platform (知乎开放平台)** | Official CLI & HTTP API (`Access Secret`) | N/A (official API/CLI) | Official platform verified | **Include in Wave 1** for Chinese community viewpoints (`search zhihu`) and social/policy hotspots (`hot`). Compliant, zero anti-scraping hacks. |
+| **Zhihu Open Platform** | Official CLI & HTTP API (`Access Secret`) | N/A (official API/CLI) | Official platform verified | **Include in Wave 1** for Chinese community viewpoints (`search zhihu`) and social/policy hotspots (`hot`). Compliant, zero anti-scraping hacks. |
 | **StockTwits** | Enterprise/partner gated | Moderate (headless/proxy) | **403 Forbidden** | **Defer**; direct public endpoint blocked. |
 | **Reddit** | Heavily restricted / phasing out public API | Low (403 Cloudflare + legal risk) | — | **Defer** unless approved via non-commercial researcher program. |
 | **X (Twitter)** | Pay-per-use (`$0.005/post read`) | Very low | — | **Optional opt-in plugin** only if user funds API credits; never scrape. |
-| **雪球 / 东方财富股吧** | Closed | Low–Moderate (login walls, PIPL/compliance risk) | — | **Defer / Opt-in plugin**; do not block core architecture on fragile login-walled scraping. |
+| **Xueqiu / Eastmoney Guba** | Closed | Low–Moderate (login walls, PIPL/compliance risk) | — | **Defer / Opt-in plugin**; do not block core architecture on fragile login-walled scraping. |
 | **Self-hosted RSSHub (Optional)** | Open-source bridge | Depends on upstream route | — | Good future adapter behind `BaseIntelligenceCollector` if user wants unified RSS over selected public channels. |
 
 ---

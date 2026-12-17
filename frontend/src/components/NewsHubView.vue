@@ -131,39 +131,39 @@ onMounted(() => {
     <div class="hero-card">
       <div>
         <span class="mode-pill pro">Intelligence Hub</span>
-        <h2>全球财经与多源新闻汇总</h2>
+        <h2>Global Financial News Hub</h2>
         <p class="plain-summary">
-          聚合 T1 官方机构（美联储等）、T2 权威媒体（新浪 7x24 / EODHD / CNBC）与 T3 社交观点（Hacker News / 知乎），按可信度分层展示。
+          Aggregates T1 official sources (Fed and others), T2 established media (Sina 7x24 / EODHD / CNBC) and T3 social views (Hacker News / Zhihu), grouped by credibility tier.
         </p>
       </div>
       <div class="hero-actions">
         <button type="button" class="btn-primary" :disabled="refreshing" @click="handleRefresh">
-          {{ refreshing ? "正在采集..." : "立即采集刷新" }}
+          {{ refreshing ? "Collecting..." : "Refresh now" }}
         </button>
       </div>
     </div>
 
     <div v-if="refreshBanner" class="info-banner" role="status">
-      <strong>采集完成：</strong>
-      本次新入库 {{ refreshBanner.items_persisted }} 条，去重跳过 {{ refreshBanner.duplicates_skipped }} 条。
+      <strong>Refresh complete:</strong>
+      {{ refreshBanner.items_persisted }} new items stored, {{ refreshBanner.duplicates_skipped }} duplicates skipped.
       <span class="muted">
-        ({{ refreshBanner.reports.filter((r) => r.status === "ok").length }}/{{ refreshBanner.reports.length }} 个信源成功)
+        ({{ refreshBanner.reports.filter((r) => r.status === "ok").length }}/{{ refreshBanner.reports.length }} sources succeeded)
       </span>
     </div>
 
     <div v-if="errorMsg" class="error-banner" role="alert">
-      <strong>加载失败：</strong> {{ errorMsg }}
+      <strong>Load failed:</strong> {{ errorMsg }}
     </div>
 
     <div class="panel filter-panel">
-      <div class="tier-tabs" role="tablist" aria-label="可信度分层筛选">
+      <div class="tier-tabs" role="tablist" aria-label="Filter by credibility tier">
         <button
           type="button"
           class="chip"
           :class="{ active: selectedTier === 'ALL' }"
           @click="selectTier('ALL')"
         >
-          全部 ({{ tierCounts.ALL }})
+          All ({{ tierCounts.ALL }})
         </button>
         <button
           type="button"
@@ -171,7 +171,7 @@ onMounted(() => {
           :class="{ active: selectedTier === 'T1_OFFICIAL' }"
           @click="selectTier('T1_OFFICIAL')"
         >
-          T1 官方 ({{ tierCounts.T1_OFFICIAL }})
+          T1 Official ({{ tierCounts.T1_OFFICIAL }})
         </button>
         <button
           type="button"
@@ -179,7 +179,7 @@ onMounted(() => {
           :class="{ active: selectedTier === 'T2_MEDIA' }"
           @click="selectTier('T2_MEDIA')"
         >
-          T2 媒体 ({{ tierCounts.T2_MEDIA }})
+          T2 Media ({{ tierCounts.T2_MEDIA }})
         </button>
         <button
           type="button"
@@ -187,13 +187,13 @@ onMounted(() => {
           :class="{ active: selectedTier === 'T3_SOCIAL' }"
           @click="selectTier('T3_SOCIAL')"
         >
-          T3 社媒 ({{ tierCounts.T3_SOCIAL }})
+          T3 Social ({{ tierCounts.T3_SOCIAL }})
         </button>
       </div>
 
       <div class="filter-controls">
-        <select v-model="selectedSource" class="select-input" aria-label="按来源筛选" @change="handleSourceChange">
-          <option value="ALL">全部来源</option>
+        <select v-model="selectedSource" class="select-input" aria-label="Filter by source" @change="handleSourceChange">
+          <option value="ALL">All sources</option>
           <option v-for="src in sourceOptions" :key="src" :value="src">{{ src }}</option>
         </select>
 
@@ -201,24 +201,24 @@ onMounted(() => {
           v-model="keyword"
           type="search"
           class="text-input"
-          placeholder="搜索标题、摘要或标的代码..."
-          aria-label="关键词搜索"
+          placeholder="Search titles, summaries or symbols..."
+          aria-label="Keyword search"
         />
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-header">
-        <h3>情报列表</h3>
-        <span class="muted">显示 {{ filteredItems.length }} 条</span>
+        <h3>Intelligence feed</h3>
+        <span class="muted">Showing {{ filteredItems.length }} items</span>
       </div>
 
       <div v-if="loading" class="loading-box" aria-live="polite" aria-busy="true">
-        正在加载新闻情报...
+        Loading news...
       </div>
 
       <div v-else-if="filteredItems.length === 0" class="muted">
-        当前筛选条件下暂无新闻。可点击右上角「立即采集刷新」拉取最新多源情报。
+        No news matches the current filters. Click "Refresh now" at the top right to pull the latest items.
       </div>
 
       <ul v-else class="intel-list">

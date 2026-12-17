@@ -4,6 +4,58 @@ export type NavSection = "market" | "news" | "watchlist";
 
 export type CredibilityTier = "T1_OFFICIAL" | "T2_MEDIA" | "T3_SOCIAL";
 
+export type AssetClass = "EQUITY" | "ETF" | "FUND" | "INDEX" | "COMMODITY" | "FUTURE" | "FX" | "OTHER";
+
+export interface InstrumentRecordDTO {
+  symbol: string;
+  asset_class: AssetClass;
+  listing_exchange: string;
+  name_en: string;
+  currency: string | null;
+  instrument_type: string | null;
+  active: boolean;
+  last_synced_at: string | null;
+}
+
+export interface InstrumentSearchResponse {
+  query: string;
+  count: number;
+  results: InstrumentRecordDTO[];
+}
+
+export interface WatchlistItemDTO {
+  symbol: string;
+  added_at: string;
+  name_en: string | null;
+  asset_class: AssetClass | null;
+  listing_exchange: string | null;
+}
+
+export interface WatchlistResponse {
+  count: number;
+  max_entries: number;
+  items: WatchlistItemDTO[];
+}
+
+export interface FocusItemDTO {
+  symbol: string;
+  score: number;
+  matched_terms: string[];
+  source_count: number;
+  sources: string[];
+  duplicate_count: number;
+  card: IntelligenceCard;
+}
+
+export interface WatchlistFocusResponse {
+  window_hours: number;
+  threshold: number;
+  max_items: number;
+  count: number;
+  items: FocusItemDTO[];
+  data_timestamp_utc: string;
+}
+
 export interface HealthResponse {
   status: string;
   llm_enabled: boolean;

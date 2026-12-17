@@ -44,8 +44,14 @@ uvicorn backend.api.app:app --reload --host 127.0.0.1 --port 8000
 # Terminal 2: Vue 3 frontend (http://localhost:5173, proxies /api and /health to :8000)
 npm --prefix frontend run dev
 
-# Terminal 3 (optional): Resident background worker for scheduled market & news ingestion
+# Terminal 3 (optional): Resident background worker for scheduled market & news ingestion.
+# It refreshes WORKER_WATCHLIST plus the server Watchlist, and re-syncs each exchange in the
+# Instrument Catalog once it is older than 24 hours.
 python -m backend.worker.scheduler
+
+# One-off: load the Instrument Catalog (NASDAQ, HKEX, SSE, SZSE) now so search works before
+# the worker runs (requires EODHD_API_KEY; about 15,300 instruments, 4 EODHD calls)
+python -m backend.worker.catalog_sync
 ```
 
 ### 5. Optional: Attach Local LLM (Ollama)
@@ -89,11 +95,16 @@ GET routes never trigger news collection. On-demand collection goes only through
 | `POST` | `/api/v1/analysis/{symbol}` |
 | `GET` | `/api/v1/forecast/{symbol}` |
 | `GET` | `/api/v1/health` |
+| `GET` | `/api/v1/instruments/search` |
 | `GET` | `/api/v1/intelligence` |
 | `POST` | `/api/v1/intelligence/refresh` |
 | `GET` | `/api/v1/market/{symbol}` |
 | `GET` | `/api/v1/quant/export` |
 | `GET` | `/api/v1/stream/events` |
+| `GET` | `/api/v1/watchlist` |
+| `GET` | `/api/v1/watchlist/focus` |
+| `PUT` | `/api/v1/watchlist/{symbol}` |
+| `DELETE` | `/api/v1/watchlist/{symbol}` |
 | `GET` | `/health` |
 <!-- /AUTOGEN:api-endpoints -->
 

@@ -49,3 +49,19 @@ entries:
     verified_by: "project-owner"
     verified_at: "2026-12-17"
     notes: "REQ-FH-018 approved by the project owner with the 6-per-60-seconds limit unchanged; implemented (status set by the agent after the owner recorded approval). tests/offline/unit/test_intelligence_api.py test of GET refresh_news was rewritten to the POST refresh flow because REQ-FH-018 removes that behaviour."
+  - date: "2026-12-17"
+    artifact: "spec/requirements.yaml (REQ-FH-019..REQ-FH-023), spec/glossary.md (Proposed Terms), docs/architecture/m4-instrument-search-and-focus-plan.md"
+    origin: "ai-drafted"
+    summary: "Proposed M4 requirements from the owner brainstorm: English-only repository invariant (REQ-FH-019), NASDAQ Instrument Catalog (REQ-FH-020), catalog-backed instrument search (REQ-FH-021), server-persisted Watchlist (REQ-FH-022), and deterministic similarity-ranked Focus Items (REQ-FH-023)."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner recorded approved_by/approved_at for REQ-FH-019..023 on 2026-12-17 and asked for implementation; the agent set status to approved, then implemented after code and tests landed. Verification fields here are left for the owner. Calibration finding for the 0.25 Focus threshold is in section 8 of the plan doc."
+  - date: "2026-12-17"
+    artifact: "spec/requirements.yaml (REQ-FH-024), docs/architecture/m4-instrument-search-and-focus-plan.md section 9"
+    origin: "ai-drafted"
+    summary: "Proposed REQ-FH-024 superseding REQ-FH-023: same Focus Item formula with the relevance threshold lowered from 0.25 to 0.05, based on an offline evaluation over 1,012 news items (precision 0.94, headline recall 0.94 vs 0.14 at 0.25)."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner recorded approval on 2026-12-17; the agent set REQ-FH-023 to deprecated (superseded_by REQ-FH-024), changed FOCUS_SCORE_THRESHOLD to 0.05 and updated tests. Verification fields here are left for the owner. Evaluation labels come from EODHD symbol tags, which are noisy."

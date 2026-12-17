@@ -4,9 +4,9 @@
 
 ## Current Status (2026-12-17)
 
-- **GitHub Repo**: `https://github.com/lukeliu-sob/FinancialHub` (private). Governance (REQ-FH-014..017) and M3.5 work is on local branch `chore/doc-sync-gate`, not yet merged into `main` or pushed.
-- **Governance Gate**: `python scripts/gate.py` passing (all 18 requirements `REQ-FH-001..018` `implemented`, 236 offline tests passing, documentation-sync and generated-docs checks included).
-- **Active Work**: M3.5 implemented (`docs/architecture/dashboard-and-intelligence-refresh-plan.md`) — dark-theme sidebar Dashboard and end-to-end intelligence refresh/display verified locally.
+- **GitHub Repo**: `https://github.com/lukeliu-sob/FinancialHub` (private). Governance (REQ-FH-014..018) and M3.5 work merged into `main` via PR #1 (`a216080`).
+- **Governance Gate**: `python scripts/gate.py` passing (`REQ-FH-001..022` and `REQ-FH-024` `implemented`, `REQ-FH-023` deprecated, offline tests passing, English-only, documentation-sync and generated-docs checks included).
+- **Active Work**: M4.0-M4.2 implemented on branch `feat/m4-english-search-focus`; catalog now covers NASDAQ, HKEX, SSE and SZSE (about 15,300 instruments). Focus Item threshold lowered to 0.05 (`REQ-FH-024`, plan section 9). Next after that: draft M4.3 asset-class requirements.
 
 ---
 
@@ -19,8 +19,12 @@
 | **M3.2** | Dual-mode async DB (`UTCDateTime`, `MarketFetchCoverageORM`), `ReadThroughStore`, Wave 1 Market & Intelligence providers/collectors (incl. Zhihu Open Platform), `QuantExporter` (`as_of_ts` + Parquet) | `REQ-FH-001`, `REQ-FH-005`, `REQ-FH-006`, `REQ-FH-008`, `REQ-FH-009` (`implemented`) | ✅ Done |
 | **M3.3** | FastAPI REST/SSE app, deterministic disclaimer middleware, cloud auth & rate limiting, OpenAI-compatible LLM Gateway (default Ollama, Fail-Closed when `LLM_ENABLED=false`), prompt-injection guardrails + Mock LLM adversarial tests | `REQ-FH-002`, `REQ-FH-003`, `REQ-FH-004`, `REQ-FH-007` (`implemented`) | ✅ Done |
 | **M3.4** | Vue 3 + TypeScript + Vite frontend (`UIMode.BEGINNER` default + `UIMode.PRO` toggle, `T1`/`T2`/`T3` credibility badges), resident `backend/worker/` scheduler, `Dockerfile` + `docker-compose.yml` | `REQ-FH-010` (`implemented`) | ✅ Done |
-| **M3.5** | Dark-theme sidebar Dashboard (`金融产品查询` / `新闻汇总` / `我的关注`), remove frontend quant export button, wire `POST /api/v1/intelligence/refresh` & per-symbol news ingestion (`docs/architecture/dashboard-and-intelligence-refresh-plan.md`) | `REQ-FH-015`, `REQ-FH-016`, `REQ-FH-018` (`implemented`); builds on `REQ-FH-006`, `REQ-FH-009`, `REQ-FH-010` | ✅ Done |
+| **M3.5** | Dark-theme sidebar Dashboard (Markets / News Hub / Watchlist), remove frontend quant export button, wire `POST /api/v1/intelligence/refresh` & per-symbol news ingestion (`docs/architecture/dashboard-and-intelligence-refresh-plan.md`) | `REQ-FH-015`, `REQ-FH-016`, `REQ-FH-018` (`implemented`); builds on `REQ-FH-006`, `REQ-FH-009`, `REQ-FH-010` | ✅ Done |
 | **Gov-1** | Documentation sync enforcement: bidirectional trace coverage + `spec/doc-map.yaml` doc-impact check, commit-msg & Claude Code Stop hooks, generated README endpoint table and `.env.example` keys (`scripts/gen_docs.py`) | `REQ-FH-014`, `REQ-FH-017` (`implemented`) | ✅ Done |
+| **M4.0** | English-only repository: gate `[lang]` check, translate UI strings and docs | `REQ-FH-019` (`implemented`) | ✅ Done |
+| **M4.1** | Instrument Catalog (NASDAQ, then HKEX, SSE, SZSE), instrument search bar, server-persisted Watchlist (`docs/architecture/m4-instrument-search-and-focus-plan.md`) | `REQ-FH-020`, `REQ-FH-021`, `REQ-FH-022` (`implemented`) | ✅ Done |
+| **M4.2** | "You may want to focus on" Focus Items in the Watchlist view (TF-IDF similarity + SimHash dedup, no LLM) | `REQ-FH-024` (`implemented`, threshold 0.05; supersedes deprecated `REQ-FH-023`) | ✅ Done |
+| **M4.3** | Asset classes: NASDAQ indices, Nasdaq-100 main continuous futures, per-class Beginner cards | not yet drafted | ⬜ Planned |
 | **Stage 4** | Cloud VPS Docker Compose deployment, attach local/private LLM, run `tests/live/` evaluation suites & log to `docs/architecture/evaluation-logbook.md` | — | ⬜ Pending |
 
 ---
@@ -31,5 +35,5 @@
    python scripts/spec_query.py --invariants
    ```
 2. Enable git hooks once per clone: `git config core.hooksPath .githooks`.
-3. Merge `chore/doc-sync-gate` into `main`, then proceed to Stage 4 live evaluation and deployment.
-4. CI (`.github/workflows/governance-gate.yml`) runs on the first push / PR; check its first run.
+3. Proceed to Stage 4 live evaluation and deployment.
+4. CI (`.github/workflows/governance-gate.yml`) runs the governance gate and frontend build on every PR and push to `main`.

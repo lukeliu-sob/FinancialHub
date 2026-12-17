@@ -169,8 +169,8 @@ async def test_pipeline_deduplicates_within_batch_and_across_runs() -> None:
     try:
         dup_a = _item("cnbc", CredibilityTier.T2_MEDIA, "CPI cools", url="https://cnbc.com/cpi")
         dup_b = _item("cnbc", CredibilityTier.T2_MEDIA, "CPI cools (reprint)", url="https://cnbc.com/cpi")
-        no_url_1 = _item("sina_7x24", CredibilityTier.T2_MEDIA, "央行降准", url=None, raw_text="流动性释放")
-        no_url_2 = _item("sina_7x24", CredibilityTier.T2_MEDIA, "  央行降准 ", url=None, raw_text=" 流动性释放 ")
+        no_url_1 = _item("sina_7x24", CredibilityTier.T2_MEDIA, "央行降准", url=None, raw_text="流动性释放")  # lang-exempt: Chinese source payload fixture
+        no_url_2 = _item("sina_7x24", CredibilityTier.T2_MEDIA, "  央行降准 ", url=None, raw_text=" 流动性释放 ")  # lang-exempt: Chinese source payload fixture
         other_source_same_url = _item(
             "reuters", CredibilityTier.T2_MEDIA, "CPI cools", url="https://cnbc.com/cpi", offset_minutes=5
         )

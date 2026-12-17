@@ -28,5 +28,3 @@ untraced:
   # Added during the dashboard/intelligence refresh (docs/architecture/dashboard-and-intelligence-refresh-plan.md)
   - path: frontend/src/components/SidebarNav.vue
     reason: Navigation shell component; no requirement-level behaviour.
-  - path: frontend/src/components/WatchlistView.vue
-    reason: Browser-local (localStorage) watchlist UI; REQ-FH-015 covers only the server-side WORKER_WATCHLIST, so no requirement covers this view yet.

@@ -18,3 +18,7 @@ One meaning per term. Requirements in `spec/requirements.yaml` and code identifi
 | Untrusted Input Boundary | Explicit isolation wrapper applied to all externally crawled `raw_text` before any LLM prompt assembly to mitigate indirect prompt injection. | `UntrustedTextEnvelope` |
 | Beginner View | Default Vue 3 UI presentation mode translating financial ratios and news sentiment into plain-language health cards with mandatory risk disclaimers. | `UIMode.BEGINNER` |
 | Pro View | Secondary Vue 3 UI presentation mode exposing full candlesticks, technical overlays, raw fundamentals, and dataset export controls. | `UIMode.PRO` |
+| Instrument Catalog | Local table of listed instruments (Canonical Symbol, Asset Class, listing exchange, English name, currency, active flag, UTC last_synced_at) used for search and watchlist validation. | `InstrumentCatalog` |
+| Asset Class | Kind of instrument: `EQUITY`, `ETF`, `FUND`, `INDEX`, `COMMODITY`, `FUTURE`, `FX`, `OTHER`. | `AssetClass` |
+| Watchlist | Server-persisted list of Canonical Symbols the owner follows; the worker refreshes it together with `WORKER_WATCHLIST`. | `Watchlist` |
+| Focus Item | Intelligence Item (or near-duplicate cluster) whose deterministic relevance score to a Watchlist instrument passes the threshold; shown under "You may want to focus on". | `FocusItem` |

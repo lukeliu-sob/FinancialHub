@@ -7,6 +7,7 @@ All terms align with spec/glossary.md:
 - MacroPoint
 - CredibilityTier (T1_OFFICIAL, T2_MEDIA, T3_SOCIAL)
 - IntelligenceItem (with UTC published_at, UTC ingested_at, and content_hash)
+- AssetClass and InstrumentRecord (Instrument Catalog entries, REQ-FH-020)
 """
 
 from __future__ import annotations
@@ -69,6 +70,48 @@ class CredibilityTier(str, Enum):
     T1_OFFICIAL = "T1_OFFICIAL"
     T2_MEDIA = "T2_MEDIA"
     T3_SOCIAL = "T3_SOCIAL"
+
+
+class AssetClass(str, Enum):
+    """Kind of listed instrument stored in the Instrument Catalog (REQ-FH-020)."""
+
+    EQUITY = "EQUITY"
+    ETF = "ETF"
+    FUND = "FUND"
+    INDEX = "INDEX"
+    COMMODITY = "COMMODITY"
+    FUTURE = "FUTURE"
+    FX = "FX"
+    OTHER = "OTHER"
+
+
+class InstrumentRecord(BaseModel):
+    """One Instrument Catalog entry (REQ-FH-020)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    asset_class: AssetClass
+    listing_exchange: str = Field(min_length=1, max_length=32)
+    name_en: str = Field(min_length=1, max_length=256)
+    currency: str | None = Field(default=None, max_length=16)
+    instrument_type: str | None = Field(default=None, max_length=64)
+    active: bool = True
+    last_synced_at: datetime | None = None
+
+    @field_validator("symbol")
+    @classmethod
+    def _validate_symbol(cls, v: str) -> str:
+        return str(CanonicalSymbol.normalize(v))
+
+    @field_validator("last_synced_at")
+    @classmethod
+    def _validate_utc(cls, v: datetime | None) -> datetime | None:
+        return ensure_utc(v) if v is not None else None
+
+    @property
+    def code(self) -> str:
+        return self.symbol.split(".", 1)[0]
 
 
 class OHLCVBar(BaseModel):
