@@ -27,6 +27,7 @@
 | **M4.1** | Instrument Catalog (NASDAQ, then HKEX, SSE, SZSE), instrument search bar, server-persisted Watchlist (`docs/architecture/m4-instrument-search-and-focus-plan.md`) | `REQ-FH-020`, `REQ-FH-021`, `REQ-FH-022` (`implemented`) | ✅ Done |
 | **M4.2** | "You may want to focus on" Focus Items in the Watchlist view (TF-IDF similarity + SimHash dedup, no LLM) | `REQ-FH-024` (`implemented`, threshold 0.05; supersedes deprecated `REQ-FH-023`) | ✅ Done |
 | **M4.3** | Asset classes: NASDAQ indices, Nasdaq-100 main continuous futures, per-class Beginner cards (plan section 6) | `REQ-FH-025`, `REQ-FH-026`, `REQ-FH-027` (`implemented`) | ✅ Done (branch `feat/m4.3-asset-classes`) |
+| **M5** | Frontend clean-up: remove redundant copy, paginated NewsFeedList (5-10 per page), Watchlist products first with 5 rotating Focus Items (`docs/architecture/m5-frontend-ux-plan.md`) | `REQ-FH-028`, `REQ-FH-029`, `REQ-FH-030` (`proposed`) | ⬜ Planned |
 | **Stage 4** | Cloud VPS Docker Compose deployment, attach local/private LLM, run `tests/live/` evaluation suites & log to `docs/architecture/evaluation-logbook.md` | — | ⬜ Pending |
 
 ---

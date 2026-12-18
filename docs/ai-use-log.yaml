@@ -73,3 +73,11 @@ entries:
     verified_by: null
     verified_at: null
     notes: "Owner recorded approved_by/approved_at on 2026-12-18; the agent set status to approved, then implemented after code and tests landed (tests/offline/unit/test_asset_class_views.py, INDX test in test_instrument_catalog.py). The existing default_catalog_sources order assertion was extended with INDX and CME because REQ-FH-025/026 add those sources. Verification fields here are left for the owner."
+  - date: "2026-12-18"
+    artifact: "spec/requirements.yaml (REQ-FH-028..REQ-FH-030), docs/architecture/m5-frontend-ux-plan.md"
+    origin: "ai-drafted"
+    summary: "Proposed frontend improvements from the owner request: copy clean-up (REQ-FH-028), shared paginated NewsFeedList with page size 5-10 (REQ-FH-029), Watchlist layout with products first and 5 rotating Focus Items at the bottom (REQ-FH-030)."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Awaiting owner approval and answers to the open questions in the plan doc section 5."
