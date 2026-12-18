@@ -234,3 +234,30 @@ def test_search_page_and_search_button_are_wired() -> None:
     for handler in ("function setAssetClass", "function setExchange"):
         body = script[script.index(handler):].split("\n}\n", 1)[0]
         assert "page.value = 1;" in body
+
+
+
+def test_quick_picks_come_only_from_the_watchlist() -> None:
+    """REQ-FH-036: no hard-coded quick-pick symbols; the bar is driven by quickPicksView."""
+    app = _read("App.vue")
+    assert "QUICK_PICKS =" not in app
+    assert '"AAPL.US", "0700.HK", "600519.SHG"' not in app
+    assert "quickPicksView(watchlistState.value, watchlist.value)" in app
+    assert 'v-for="preset in quickPicks.symbols"' in app
+    assert "QUICK_PICKS_EMPTY_HINT" in app
+    assert 'watchlistState.value = "loaded"' in app
+
+
+def test_news_hub_source_control_replaces_single_source_dropdown() -> None:
+    """REQ-FH-038: three-mode Sources control wired to source_id / exclude_source_id."""
+    hub = _read("components/NewsHubView.vue")
+    helpers = _read("utils/newsSources.ts")
+    client = _read("services/apiClient.ts")
+    assert 'v-model="selectedSource"' not in hub
+    assert "All sources" in helpers and "Only selected" in helpers and "All except selected" in helpers
+    assert "SOURCE_MODE_OPTIONS" in hub and 'type="checkbox"' in hub
+    assert "sourceQuery(sourceFilter.value)" in hub
+    assert "saveSourceFilter(browserStorage()" in hub and "loadSourceFilter(browserStorage())" in hub
+    assert "NO_SOURCE_SELECTED_TEXT" in hub
+    assert 'params.append("exclude_source_id", id)' in client
+    assert 'params.append("source_id", id)' in client

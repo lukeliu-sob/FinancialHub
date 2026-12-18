@@ -60,3 +60,12 @@ REQ-FH-034,backend/providers/catalog/sources.py,tests/offline/unit/test_instrume
 REQ-FH-035,frontend/src/components/SearchView.vue,tests/offline/unit/test_frontend_copy.py,none
 REQ-FH-035,frontend/src/utils/search.ts,frontend/tests/search.test.ts,none
 REQ-FH-035,frontend/src/App.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-036,frontend/src/utils/quickPicks.ts,frontend/tests/quickPicks.test.ts,none
+REQ-FH-036,frontend/src/App.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-037,backend/api/app.py,tests/offline/unit/test_intelligence_api.py,none
+REQ-FH-038,frontend/src/components/NewsHubView.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-038,frontend/src/utils/newsSources.ts,frontend/tests/newsSources.test.ts,none
+REQ-FH-039,backend/providers/news/pipeline.py,tests/offline/unit/test_wave2_intelligence_collectors.py,none
+REQ-FH-040,backend/providers/news/article_text.py,tests/offline/unit/test_article_text_fetch.py,none
+REQ-FH-040,backend/worker/scheduler.py,tests/offline/unit/test_article_text_fetch.py,none
+REQ-FH-040,backend/ai/guardrails.py,tests/offline/adversarial/test_prompt_injection_guard.py,none

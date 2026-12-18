@@ -19,6 +19,7 @@ import {
   removeWatchlistSymbol,
 } from "./services/apiClient";
 import { durationStartDate, type DurationKey } from "./utils/chartScale";
+import { QUICK_PICKS_EMPTY_HINT, quickPicksView, type WatchlistLoadState } from "./utils/quickPicks";
 import type {
   AnalysisResponse,
   HealthResponse,
@@ -28,7 +29,6 @@ import type {
   WatchlistItemDTO,
 } from "./types/api";
 
-const QUICK_PICKS = ["AAPL.US", "0700.HK", "600519.SHG"];
 const TOKEN_STORAGE_KEY = "fh_session_api_token";
 // REQ-FH-022: the server Watchlist is the source of truth; this legacy key is uploaded once.
 const LEGACY_WATCHLIST_STORAGE_KEY = "fh_watchlist_v1";
@@ -70,6 +70,9 @@ const watchlistNames = computed<Record<string, string>>(() =>
   Object.fromEntries(watchlistItems.value.filter((i) => i.name_en).map((i) => [i.symbol, i.name_en as string]))
 );
 const watchlistNotice = ref<string | null>(null);
+// REQ-FH-036: quick picks come only from the loaded Watchlist.
+const watchlistState = ref<WatchlistLoadState>("loading");
+const quickPicks = computed(() => quickPicksView(watchlistState.value, watchlist.value));
 const apiToken = ref<string>(sessionStorage.getItem(TOKEN_STORAGE_KEY) ?? "");
 const authRequired = ref<boolean>(false);
 
@@ -160,7 +163,9 @@ async function loadServerWatchlist() {
       }
     }
     watchlistItems.value = resp.items;
+    watchlistState.value = "loaded";
   } catch (err) {
+    if (watchlistState.value === "loading") watchlistState.value = "failed";
     watchlistNotice.value = describeWatchlistError(err);
   }
 }
@@ -397,10 +402,11 @@ onMounted(() => {
         </div>
 
         <template v-if="activeSection === 'market'">
-          <div class="quick-bar">
+          <div v-if="quickPicks.symbols.length || quickPicks.showHint" class="quick-bar">
             <span class="muted">Quick picks:</span>
+            <span v-if="quickPicks.showHint" class="muted">{{ QUICK_PICKS_EMPTY_HINT }}</span>
             <button
-              v-for="preset in watchlist.length ? watchlist : QUICK_PICKS"
+              v-for="preset in quickPicks.symbols"
               :key="preset"
               type="button"
               class="chip"

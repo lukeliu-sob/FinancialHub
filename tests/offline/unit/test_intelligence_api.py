@@ -1,4 +1,4 @@
-"""Offline unit tests for intelligence listing, facets, and refresh API (M3.5)."""
+"""Offline unit tests for intelligence listing, facets, and refresh API (M3.5; REQ-FH-016, REQ-FH-037)."""
 
 from __future__ import annotations
 
@@ -199,5 +199,101 @@ async def test_symbol_refresh_then_market_view_and_auth_protection(tmp_path) -> 
             assert view_data["symbol"] == "AAPL.US"
             assert len(view_data["intelligence_feed"]) == 1
             assert "AAPL.US" in view_data["intelligence_feed"][0]["related_symbols"]
+    finally:
+        await db.close()
+
+
+class _StaticSourceCollector(BaseIntelligenceCollector):
+    source_type = "rss"
+
+    def __init__(self, source_id: str, tier: CredibilityTier, hour: int) -> None:
+        super().__init__()
+        self.source_id = source_id
+        self.credibility_tier = tier
+        self._hour = hour
+
+    async def collect(self, query=None, limit=20):
+        return [
+            IntelligenceItem(
+                source_id=self.source_id,
+                source_type=self.source_type,
+                credibility_tier=self.credibility_tier,
+                title=f"Headline from {self.source_id}",
+                url=f"https://example.com/{self.source_id}",
+                raw_text=f"Body from {self.source_id}.",
+                published_at=datetime(2026, 12, 16, self._hour, 0, tzinfo=timezone.utc),
+                category="macro",
+            )
+        ]
+
+
+@pytest.mark.asyncio
+async def test_source_include_and_exclude_filters(tmp_path) -> None:
+    """REQ-FH-037: repeatable include/exclude source filters; facets ignore them; 20-value cap."""
+    db = DatabaseManager(f"sqlite+aiosqlite:///{tmp_path / 'intel_sources.db'}")
+    await db.init_db()
+    try:
+        pipeline = IntelligencePipeline(
+            db,
+            [
+                _StaticSourceCollector("src_a", CredibilityTier.T1_OFFICIAL, 10),
+                _StaticSourceCollector("src_b", CredibilityTier.T2_MEDIA, 11),
+                _StaticSourceCollector("src_c", CredibilityTier.T2_MEDIA, 12),
+                _StaticSourceCollector("src_d", CredibilityTier.T3_SOCIAL, 13),
+            ],
+        )
+        app = create_app(
+            Settings(database_url=db.database_url, auth_enabled=False),
+            db=db,
+            market_store=ReadThroughStore(db, _StubMarketProvider()),
+            pipeline=pipeline,
+        )
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            assert (await client.post("/api/v1/intelligence/refresh", json={})).json()["items_persisted"] == 4
+
+            async def sources(params) -> tuple[list[str], dict]:
+                resp = await client.get("/api/v1/intelligence", params=params)
+                assert resp.status_code == 200
+                body = resp.json()
+                return sorted(i["source_id"] for i in body["items"]), body
+
+            baseline_ids, baseline = await sources({})
+            assert baseline_ids == ["src_a", "src_b", "src_c", "src_d"]
+            assert baseline["source_tiers"] == {
+                "src_a": "T1_OFFICIAL",
+                "src_b": "T2_MEDIA",
+                "src_c": "T2_MEDIA",
+                "src_d": "T3_SOCIAL",
+            }
+
+            include_ids, include_body = await sources([("source_id", "src_a"), ("source_id", "src_b")])
+            assert include_ids == ["src_a", "src_b"]
+            exclude_ids, exclude_body = await sources([("exclude_source_id", "src_a")])
+            assert exclude_ids == ["src_b", "src_c", "src_d"]
+            both_ids, _ = await sources(
+                [("source_id", "src_a"), ("source_id", "src_b"), ("exclude_source_id", "src_b")]
+            )
+            assert both_ids == ["src_a"]
+            single_ids, _ = await sources({"source_id": "src_c"})
+            assert single_ids == ["src_c"]
+            unknown_ids, unknown_body = await sources({"source_id": "no_such_source"})
+            assert unknown_ids == [] and unknown_body["count"] == 0
+
+            # Limit applies after filtering: newest non-excluded item first.
+            limited_ids, limited = await sources([("exclude_source_id", "src_d"), ("limit", "1")])
+            assert limited_ids == ["src_c"] and limited["count"] == 1
+
+            for body in (include_body, exclude_body, unknown_body):
+                assert body["available_sources"] == baseline["available_sources"]
+                assert body["tier_counts"] == baseline["tier_counts"]
+                assert body["total_cached"] == 4
+
+            too_many = [("source_id", f"s{i}") for i in range(21)]
+            assert (await client.get("/api/v1/intelligence", params=too_many)).status_code == 422
+            too_many_ex = [("exclude_source_id", f"s{i}") for i in range(21)]
+            assert (await client.get("/api/v1/intelligence", params=too_many_ex)).status_code == 422
+            twenty = [("exclude_source_id", f"s{i}") for i in range(20)]
+            assert (await client.get("/api/v1/intelligence", params=twenty)).status_code == 200
     finally:
         await db.close()

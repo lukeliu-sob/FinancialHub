@@ -257,6 +257,8 @@ class IntelligenceItem(BaseModel):
     related_symbols: list[str] = Field(default_factory=list)
     category: str = "general"  # ticker | macro | politics | social | general
     sentiment_score: float | None = Field(default=None, ge=-1.0, le=1.0)
+    # REQ-FH-040: article page text fetched after ingestion; never part of content_hash.
+    full_text: str | None = None
 
     @field_validator("url")
     @classmethod

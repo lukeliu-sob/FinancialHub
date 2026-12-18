@@ -2,6 +2,7 @@
 
 Implements:
 - UntrustedTextEnvelope: structural isolation for externally ingested IntelligenceItem.raw_text
+  and fetched IntelligenceItem.full_text (REQ-FH-040)
 - ALLOWED_TOOLS & validate_tool_call: strict deterministic tool whitelist
 - validate_llm_output_schema: strict JSON + Pydantic validation
 - verify_numeric_grounding: deterministic verification of LLM numeric claims against grounded facts
@@ -96,14 +97,16 @@ class UntrustedTextEnvelope(BaseModel):
 
     @classmethod
     def from_intelligence_item(cls, item: IntelligenceItem) -> "UntrustedTextEnvelope":
-        combined_raw = f"{item.title}\n{item.raw_text}".strip()
+        # REQ-FH-040: fetched article text is untrusted exactly like raw_text and replaces it as the body.
+        body = item.full_text if item.full_text else item.raw_text
+        combined_raw = f"{item.title}\n{item.raw_text}\n{item.full_text or ''}".strip()
         markers = detect_prompt_injection_markers(combined_raw)
         return cls(
             source_id=item.source_id,
             credibility_tier=item.credibility_tier,
             content_hash=item.content_hash,
             title=sanitize_untrusted_text(item.title),
-            sanitized_text=sanitize_untrusted_text(item.raw_text),
+            sanitized_text=sanitize_untrusted_text(body),
             injection_markers=markers,
         )
 

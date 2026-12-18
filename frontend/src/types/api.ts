@@ -98,6 +98,8 @@ export interface IntelligenceListResponse {
   total_cached: number;
   tier_counts: Record<CredibilityTier, number>;
   available_sources: string[];
+  /** Credibility Tier of each available source (REQ-FH-038). */
+  source_tiers?: Record<string, CredibilityTier>;
   items: IntelligenceCard[];
   data_timestamp_utc: string;
   disclaimer?: string;

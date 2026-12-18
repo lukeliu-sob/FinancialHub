@@ -15,6 +15,29 @@ def _as_bool(val: str | None, default: bool = False) -> bool:
     return val.strip().lower() in {"1", "true", "yes", "on"}
 
 
+# REQ-FH-040: sources whose article pages are fetched for full text; every T1_OFFICIAL and
+# T2_MEDIA source by default (owner decision 2026-12-18), T3_SOCIAL sources are left out.
+DEFAULT_ARTICLE_TEXT_SOURCES: tuple[str, ...] = (
+    "fed_press_rss",
+    "ecb_press_rss",
+    "bis_press_rss",
+    "cnbc_markets_rss",
+    "marketwatch_top_rss",
+    "wsj_markets_rss",
+    "ft_markets_rss",
+    "investinglive_rss",
+    "scmp_business_rss",
+    "sina_7x24",
+    "eodhd_news",
+)
+
+
+def _as_csv_tuple(val: str | None, default: tuple[str, ...]) -> tuple[str, ...]:
+    if val is None or not val.strip():
+        return default
+    return tuple(part.strip() for part in val.split(",") if part.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = "sqlite+aiosqlite:///./data/financialhub.db"
@@ -30,6 +53,7 @@ class Settings:
     auth_enabled: bool = False
     auth_secret: str = ""
     trust_proxy_headers: bool = False
+    article_text_sources: tuple[str, ...] = DEFAULT_ARTICLE_TEXT_SOURCES
 
     def __repr__(self) -> str:
         return (
@@ -63,4 +87,5 @@ class Settings:
             auth_enabled=_as_bool(os.getenv("AUTH_ENABLED"), default=False),
             auth_secret=os.getenv("AUTH_SECRET", "").strip(),
             trust_proxy_headers=_as_bool(os.getenv("TRUST_PROXY_HEADERS"), default=False),
+            article_text_sources=_as_csv_tuple(os.getenv("ARTICLE_TEXT_SOURCES"), DEFAULT_ARTICLE_TEXT_SOURCES),
         )

@@ -7,6 +7,18 @@ import type {
   IntelligenceRefreshResponse,
 } from "../types/api";
 import NewsFeedList from "./NewsFeedList.vue";
+import {
+  MAX_SOURCE_FILTER_VALUES,
+  NO_SOURCE_SELECTED_TEXT,
+  SOURCE_MODE_OPTIONS,
+  loadSourceFilter,
+  saveSourceFilter,
+  sourceQuery,
+  tierShortLabel,
+  toggleSource,
+  type SourceFilter,
+  type SourceMode,
+} from "../utils/newsSources";
 
 const props = defineProps<{
   apiToken: string;
@@ -19,7 +31,17 @@ const emit = defineEmits<{
 }>();
 
 const selectedTier = ref<CredibilityTier | "ALL">("ALL");
-const selectedSource = ref<string>("ALL");
+function browserStorage(): Storage | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+// REQ-FH-038: include/exclude source filter, kept in localStorage.
+const sourceFilter = ref<SourceFilter>(loadSourceFilter(browserStorage()));
+const noSourceSelected = ref(false);
 const keyword = ref<string>("");
 
 const listData = ref<IntelligenceListResponse | null>(null);
@@ -51,20 +73,47 @@ const tierCounts = computed(() => ({
   T3_SOCIAL: listData.value?.tier_counts?.T3_SOCIAL ?? 0,
 }));
 
-const sourceOptions = computed(() => listData.value?.available_sources ?? []);
+const sourceOptions = computed(() => {
+  const tiers: Record<string, string> = { ...sourceFilter.value.knownSources, ...(listData.value?.source_tiers ?? {}) };
+  const ids = new Set<string>([...(listData.value?.available_sources ?? Object.keys(tiers)), ...sourceFilter.value.selected]);
+  return [...ids].sort().map((id) => ({ id, tier: tierShortLabel(tiers[id]) }));
+});
+
+function updateSourceFilter(next: SourceFilter) {
+  sourceFilter.value = next;
+  saveSourceFilter(browserStorage(), next);
+  void loadNews();
+}
+
+function setSourceMode(mode: SourceMode) {
+  if (mode === sourceFilter.value.mode) return;
+  updateSourceFilter({ ...sourceFilter.value, mode });
+}
+
+function handleSourceToggle(id: string) {
+  updateSourceFilter({ ...sourceFilter.value, selected: toggleSource(sourceFilter.value.selected, id) });
+}
 
 async function loadNews() {
   controller?.abort();
   controller = new AbortController();
   const seq = ++reqSeq;
-  loading.value = true;
   errorMsg.value = null;
+  const query = sourceQuery(sourceFilter.value);
+  noSourceSelected.value = query === null;
+  if (query === null) {
+    // Only selected with nothing checked: no request.
+    loading.value = false;
+    return;
+  }
+  loading.value = true;
 
   try {
     const resp = await fetchIntelligence(
       {
         tier: selectedTier.value === "ALL" ? null : selectedTier.value,
-        sourceId: selectedSource.value === "ALL" ? null : selectedSource.value,
+        sourceIds: query.sourceIds,
+        excludeSourceIds: query.excludeSourceIds,
         limit: 100,
       },
       props.apiToken,
@@ -73,6 +122,10 @@ async function loadNews() {
     if (seq !== reqSeq) return;
     listData.value = resp;
     emit("update-count", resp.total_cached);
+    if (resp.source_tiers) {
+      sourceFilter.value = { ...sourceFilter.value, knownSources: { ...resp.source_tiers } };
+      saveSourceFilter(browserStorage(), sourceFilter.value);
+    }
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") return;
     if (seq !== reqSeq) return;
@@ -107,10 +160,6 @@ async function handleRefresh() {
 
 function selectTier(tier: CredibilityTier | "ALL") {
   selectedTier.value = tier;
-  void loadNews();
-}
-
-function handleSourceChange() {
   void loadNews();
 }
 
@@ -188,11 +237,6 @@ onMounted(() => {
       </div>
 
       <div class="filter-controls">
-        <select v-model="selectedSource" class="select-input" aria-label="Filter by source" @change="handleSourceChange">
-          <option value="ALL">All sources</option>
-          <option v-for="src in sourceOptions" :key="src" :value="src">{{ src }}</option>
-        </select>
-
         <input
           v-model="keyword"
           type="search"
@@ -203,13 +247,43 @@ onMounted(() => {
       </div>
     </div>
 
+    <fieldset class="panel source-filter">
+      <legend class="source-filter-legend">Sources</legend>
+      <div class="source-modes" role="group" aria-label="Source filter mode">
+        <button
+          v-for="opt in SOURCE_MODE_OPTIONS"
+          :key="opt.value"
+          type="button"
+          class="chip"
+          :class="{ active: sourceFilter.mode === opt.value }"
+          :aria-pressed="sourceFilter.mode === opt.value"
+          @click="setSourceMode(opt.value)"
+        >
+          {{ opt.label }}
+        </button>
+      </div>
+      <div v-if="sourceFilter.mode !== 'all'" class="source-checks">
+        <label v-for="src in sourceOptions" :key="src.id" class="source-check">
+          <input
+            type="checkbox"
+            :checked="sourceFilter.selected.includes(src.id)"
+            :disabled="!sourceFilter.selected.includes(src.id) && sourceFilter.selected.length >= MAX_SOURCE_FILTER_VALUES"
+            @change="handleSourceToggle(src.id)"
+          />
+          <span>{{ src.id }}</span>
+          <span v-if="src.tier" class="source-tier">{{ src.tier }}</span>
+        </label>
+      </div>
+    </fieldset>
+
     <div class="panel">
       <div class="panel-header">
         <h3>Intelligence feed</h3>
-        <span class="muted">Showing {{ filteredItems.length }} items</span>
+        <span class="muted">Showing {{ noSourceSelected ? 0 : filteredItems.length }} items</span>
       </div>
 
-      <div v-if="loading" class="loading-box" aria-live="polite" aria-busy="true">
+      <p v-if="noSourceSelected" class="muted">{{ NO_SOURCE_SELECTED_TEXT }}</p>
+      <div v-else-if="loading" class="loading-box" aria-live="polite" aria-busy="true">
         Loading news...
       </div>
 

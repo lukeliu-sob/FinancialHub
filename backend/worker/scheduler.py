@@ -20,6 +20,7 @@ from backend.core.config import Settings
 from backend.core.models import CanonicalSymbol
 from backend.providers.catalog.sources import BaseCatalogSource, default_catalog_sources
 from backend.providers.market.registry import build_default_market_provider
+from backend.providers.news.article_text import ArticleTextFetcher, ArticleTextRunReport
 from backend.providers.news.pipeline import (
     IntelligencePipeline,
     PipelineRunSummary,
@@ -55,6 +56,8 @@ class WorkerRunReport:
     watchlist_error: str | None = None
     catalog_synced: dict[str, int] = field(default_factory=dict)
     catalog_errors: dict[str, str] = field(default_factory=dict)
+    article_text_summary: ArticleTextRunReport | None = None
+    article_text_error: str | None = None
 
 
 class WorkerScheduler:
@@ -73,6 +76,7 @@ class WorkerScheduler:
         instrument_catalog: InstrumentCatalog | None = None,
         catalog_sources: Sequence[BaseCatalogSource] = (),
         catalog_max_age: timedelta = timedelta(hours=24),
+        article_text_fetcher: ArticleTextFetcher | None = None,
     ) -> None:
         if not math.isfinite(interval_seconds) or interval_seconds <= 0:
             raise ValueError("interval_seconds must be a finite positive number.")
@@ -94,6 +98,7 @@ class WorkerScheduler:
         self.instrument_catalog = instrument_catalog
         self.catalog_sources = list(catalog_sources)
         self.catalog_max_age = catalog_max_age
+        self.article_text_fetcher = article_text_fetcher
         self._stop_event = asyncio.Event()
 
     def request_stop(self) -> None:
@@ -184,6 +189,16 @@ class WorkerScheduler:
                 logger.warning("Symbol intelligence run failed for %s: %s", symbol, safe_err)
                 symbol_intel_errors[symbol] = safe_err
 
+        # REQ-FH-040: article page text is fetched only here, after ingestion, never by an API route.
+        article_summary: ArticleTextRunReport | None = None
+        article_error: str | None = None
+        if self.article_text_fetcher is not None and not self._stop_event.is_set():
+            try:
+                article_summary = await self.article_text_fetcher.run_pending()
+            except Exception as exc:
+                article_error = sanitize_exception(exc)
+                logger.warning("Article text fetch failed: %s", article_error)
+
         return WorkerRunReport(
             started_at=started,
             finished_at=datetime.now(timezone.utc),
@@ -197,6 +212,8 @@ class WorkerScheduler:
             watchlist_error=watchlist_error,
             catalog_synced=catalog_synced,
             catalog_errors=catalog_errors,
+            article_text_summary=article_summary,
+            article_text_error=article_error,
         )
 
     async def run_forever(self, *, max_cycles: int | None = None) -> list[WorkerRunReport]:
@@ -233,6 +250,7 @@ def build_default_scheduler(settings: Settings) -> tuple[DatabaseManager, Worker
         watchlist_store=WatchlistStore(db),
         instrument_catalog=InstrumentCatalog(db),
         catalog_sources=default_catalog_sources(settings.eodhd_api_key),
+        article_text_fetcher=ArticleTextFetcher(db, settings.article_text_sources),
     )
     return db, scheduler
 
