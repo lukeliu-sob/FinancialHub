@@ -28,6 +28,7 @@
 | **M4.2** | "You may want to focus on" Focus Items in the Watchlist view (TF-IDF similarity + SimHash dedup, no LLM) | `REQ-FH-024` (`implemented`, threshold 0.05; supersedes deprecated `REQ-FH-023`) | ✅ Done |
 | **M4.3** | Asset classes: NASDAQ indices, Nasdaq-100 main continuous futures, per-class Beginner cards (plan section 6) | `REQ-FH-025`, `REQ-FH-026`, `REQ-FH-027` (`implemented`) | ✅ Done (merged `2396e4b`) |
 | **M5** | Frontend clean-up: remove redundant copy, paginated NewsFeedList (5-10 per page), Watchlist products first with 5 rotating Focus Items, readable Pro price chart with axes and tooltip (`docs/architecture/m5-frontend-ux-plan.md`) | `REQ-FH-028`..`REQ-FH-031` (`implemented`); product profile on cards (draft REQ-FH-032) suspended and withdrawn; `REQ-FH-033` chart duration selector (`implemented`, supersedes `REQ-FH-031`) | ✅ Done (merged `64d5a34`) |
+| **M6** | Search results page with filters and paging; Search button on the topbar box (`docs/architecture/m6-search-page-plan.md`) | `REQ-FH-034` (supersedes `REQ-FH-021`), `REQ-FH-035` (`implemented`) | ✅ Done (branch `feat/m6-search-page`) |
 | **Stage 4** | Cloud VPS Docker Compose deployment, attach local/private LLM, run `tests/live/` evaluation suites & log to `docs/architecture/evaluation-logbook.md` | — | ⬜ Pending |
 
 ---

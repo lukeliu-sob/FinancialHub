@@ -1,6 +1,6 @@
 export type UIMode = "beginner" | "pro";
 
-export type NavSection = "market" | "news" | "watchlist";
+export type NavSection = "market" | "news" | "watchlist" | "search";
 
 export type CredibilityTier = "T1_OFFICIAL" | "T2_MEDIA" | "T3_SOCIAL";
 
@@ -20,6 +20,9 @@ export interface InstrumentRecordDTO {
 export interface InstrumentSearchResponse {
   query: string;
   count: number;
+  /** Matches after filters (REQ-FH-034). */
+  total: number;
+  offset: number;
   results: InstrumentRecordDTO[];
 }
 

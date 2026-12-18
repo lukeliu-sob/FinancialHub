@@ -1,5 +1,6 @@
 import type {
   AnalysisResponse,
+  AssetClass,
   CredibilityTier,
   HealthResponse,
   IntelligenceListResponse,
@@ -168,13 +169,17 @@ export async function refreshIntelligence(
   return (await resp.json()) as IntelligenceRefreshResponse;
 }
 
-/** REQ-FH-021: catalog-only instrument search (max 20 results). */
+/** REQ-FH-034: catalog-only instrument search, 20 results per page, optional filters and offset. */
 export async function searchInstruments(
   query: string,
   apiToken?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { assetClass?: AssetClass | null; listingExchange?: string | null; offset?: number } = {}
 ): Promise<InstrumentSearchResponse> {
   const params = new URLSearchParams({ q: query });
+  if (options.assetClass) params.set("asset_class", options.assetClass);
+  if (options.listingExchange) params.set("listing_exchange", options.listingExchange);
+  if (options.offset) params.set("offset", String(options.offset));
   const resp = await fetch(`${API_BASE}/api/v1/instruments/search?${params.toString()}`, {
     headers: buildHeaders(apiToken, false),
     signal,

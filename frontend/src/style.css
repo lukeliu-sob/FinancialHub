@@ -1053,7 +1053,7 @@ body {
   }
 }
 
-/* REQ-FH-021 instrument search combobox */
+/* REQ-FH-034/035 instrument search combobox */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1193,4 +1193,36 @@ body {
 .watchlist-name {
   display: block;
   font-size: 0.78rem;
+}
+
+/* REQ-FH-035 Search page */
+.instrument-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.instrument-search .instrument-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.instrument-search-btn {
+  flex: none;
+}
+
+.search-form {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.search-form .text-input {
+  flex: 1;
+}
+
+.search-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  white-space: nowrap;
 }

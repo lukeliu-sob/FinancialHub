@@ -151,6 +151,9 @@ class EODHDExchangeCatalogSource(BaseCatalogSource):
         return [rec for _, rec in records.values()]
 
 
+# Listing exchanges in the Instrument Catalog; search filters accept only these (REQ-FH-034).
+LISTING_EXCHANGES: tuple[str, ...] = ("NASDAQ", "HKEX", "SSE", "SZSE", "INDX", "CME")
+
 # Main continuous futures contracts (REQ-FH-026). Prices come from AKShare (Sina code per root).
 CONTINUOUS_FUTURES: tuple[InstrumentRecord, ...] = (
     InstrumentRecord(
