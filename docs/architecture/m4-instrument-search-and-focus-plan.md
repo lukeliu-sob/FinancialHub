@@ -1,7 +1,7 @@
 # M4 Plan: English-Only, Instrument Search, Server Watchlist, Focus Items
 
 > On-demand design note for proposed requirements REQ-FH-019..023. Does not override `spec/requirements.yaml`.
-> Status: REQ-FH-019..023 approved by the project owner on 2026-12-17; M4.0-M4.2 **implemented**. M4.3 not yet drafted.
+> Status: REQ-FH-019..023 approved by the project owner on 2026-12-17; M4.0-M4.2 **implemented**. M4.3 (REQ-FH-025..027) approved and **implemented** 2026-12-18.
 
 ## 0. Decisions from the 2026-12-17 brainstorm
 
@@ -66,17 +66,29 @@ Deterministic, no LLM, explainable.
 Values: 72 h window, threshold 0.05 (REQ-FH-024; was 0.25 in REQ-FH-023), 10 items, 3-bit distance.
 Known limit: Chinese-language items match only through `related_symbols`.
 
-## 6. Asset classes (M4.3, requirements not yet drafted)
+## 6. Asset classes (M4.3, REQ-FH-025..027 approved and implemented 2026-12-18)
 
-- Glossary term `Asset Class` (proposed with REQ-FH-020).
-- First additions: NASDAQ indices (NASDAQ Composite, NASDAQ-100) and the Nasdaq-100 main continuous futures contract.
-- Each asset class gets its own Beginner card (trend, volatility, distance from 52-week high; contract and roll date for futures) instead of company fundamentals.
-- Requirements are drafted after M4.1 lands, so they can build on the implemented catalog.
+- Glossary term `Asset Class` (proposed with REQ-FH-020). Glossary terms `Continuous Futures Contract` and `Roll Date` (spec/glossary.md).
+- Data checked against live responses on 2026-12-18:
+
+  | Instrument | Canonical Symbol | Source | Finding |
+  |---|---|---|---|
+  | NASDAQ-100 | `NDX.INDX` | EODHD `eod` | Daily bars returned |
+  | NASDAQ Composite | `IXIC.INDX` | EODHD `eod` | Daily bars returned |
+  | All indices | `<CODE>.INDX` | EODHD `exchange-symbol-list/INDX` | 1,659 rows, all Type `INDEX` |
+  | Nasdaq-100 continuous futures | `NQ.CME` | AKShare `futures_foreign_hist(symbol="NQ")` (Sina) | 2,244 daily rows; volume always 0; no contract month; last row is the unfinished session |
+  | Nasdaq-100 futures | — | EODHD | Not available: `NQ.COMM`, `NQ.CME` 404, no `COMM` exchange |
+
+- **REQ-FH-025 (indices):** new `EODHDExchangeCatalogSource` configuration for list `INDX` (listing exchange `INDX`, suffix `.INDX`, Asset Class `INDEX`). OHLCV through the existing EODHD read-through path.
+- **REQ-FH-026 (continuous futures):** static catalog source with one entry, `NQ.CME` (FUTURE, CME, USD). New AKShare futures Market Provider; the market store routes `.CME` symbols to it and everything else to EODHD. `adjusted_close = close`; a bar dated today (UTC) is not cached because it is still moving.
+- **REQ-FH-027 (Beginner cards):** INDEX and FUTURE views show Price Trend, Price Volatility and Distance from 52-Week High (252 bars); no Momentum or Valuation card. FUTURE adds a Contract card: front quarterly contract (H, M, U, Z) and its Roll Date = third Friday of the contract month minus 8 days; the front contract is the first whose Roll Date is after the latest bar date. The response carries `asset_class`, and the Beginner dashboard shows it as a label.
+- Implementation: `backend/core/futures.py` (roll calendar), `AKShareFuturesMarketProvider` and `ExchangeRoutingMarketProvider` in `backend/providers/market/registry.py` (`build_default_market_provider` is used by the API and the worker), `StaticCatalogSource` and `CONTINUOUS_FUTURES` in `backend/providers/catalog/sources.py`. The catalog sync CLI and the worker sync the static CME list even without an EODHD key. `GET /api/v1/market/{symbol}` loads 400 calendar days by default for INDEX and FUTURE so the 52-week card has 252 bars.
+- Known limits: the Sina continuous series is not back-adjusted and may roll on a different day than the CME calendar shown on the Contract card; volume is not available for the futures series.
 
 ## 7. Open questions
 
 1. Does "complete NASDAQ" include ETFs, funds and preferred shares listed on NASDAQ, or common stocks only? Draft: everything NASDAQ lists.
-2. Should M4.3 start with NASDAQ indices and Nasdaq-100 futures as assumed above?
+2. Should M4.3 start with NASDAQ indices and Nasdaq-100 futures as assumed above? Drafted that way in REQ-FH-025..027; still open: load the whole EODHD INDX list (1,659 indices, drafted) or only NASDAQ indices, and whether more continuous futures (ES, YM, CL, GC) belong in the static list now.
 3. Label text: "You may want to focus on" (draft) or another wording?
 
 ## 8. Implementation findings (2026-12-17)

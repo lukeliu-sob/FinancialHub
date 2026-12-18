@@ -37,3 +37,11 @@ REQ-FH-022,frontend/src/components/WatchlistView.vue,none,none
 REQ-FH-024,backend/core/focus.py,tests/offline/unit/test_focus_ranking.py,none
 REQ-FH-024,backend/api/app.py,tests/offline/unit/test_focus_ranking.py,none
 REQ-FH-024,frontend/src/components/WatchlistView.vue,none,none
+REQ-FH-025,backend/providers/catalog/sources.py,tests/offline/unit/test_instrument_catalog.py,none
+REQ-FH-025,backend/storage/market_store.py,tests/offline/unit/test_asset_class_views.py,none
+REQ-FH-026,backend/providers/market/registry.py,tests/offline/unit/test_asset_class_views.py,none
+REQ-FH-026,backend/providers/catalog/sources.py,tests/offline/unit/test_asset_class_views.py,none
+REQ-FH-027,backend/core/futures.py,tests/offline/unit/test_asset_class_views.py,none
+REQ-FH-027,backend/api/view_models.py,tests/offline/unit/test_asset_class_views.py,none
+REQ-FH-027,backend/api/app.py,tests/offline/unit/test_asset_class_views.py,none
+REQ-FH-027,frontend/src/components/BeginnerDashboard.vue,tests/offline/unit/test_asset_class_views.py,none

@@ -1,8 +1,10 @@
-"""Beginner View and Pro View API view models with CredibilityTier badges (REQ-FH-010)."""
+"""Beginner View and Pro View API view models with CredibilityTier badges (REQ-FH-010).
+
+INDEX and FUTURE instruments get their own Beginner cards (REQ-FH-027)."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Any, Literal, Sequence
 
@@ -16,13 +18,21 @@ from backend.core.indicators import (
     compute_sma,
     extract_adjusted_closes,
 )
+from backend.core.futures import front_quarterly_contract
 from backend.core.models import (
+    AssetClass,
     CanonicalSymbol,
     CredibilityTier,
     FundamentalSnapshot,
     IntelligenceItem,
     OHLCVBar,
 )
+
+
+# REQ-FH-027: asset classes that get trend / volatility / 52-week cards instead of company cards.
+LONG_HISTORY_ASSET_CLASSES: frozenset[AssetClass] = frozenset({AssetClass.INDEX, AssetClass.FUTURE})
+LONG_HISTORY_DAYS = 400  # calendar days; enough for 252 daily bars
+FIFTY_TWO_WEEK_BARS = 252
 
 
 class UIMode(str, Enum):
@@ -101,6 +111,7 @@ class BeginnerMarketView(BaseModel):
 
     mode: Literal["beginner"] = UIMode.BEGINNER.value
     symbol: str
+    asset_class: AssetClass | None = None
     latest_price: float | None = None
     price_change_pct: float | None = None
     plain_summary: str
@@ -154,6 +165,7 @@ def build_market_view(
     *,
     mode: UIMode = UIMode.BEGINNER,
     fundamental: FundamentalSnapshot | None = None,
+    asset_class: AssetClass | None = None,
 ) -> BeginnerMarketView | ProMarketView:
     """Build either the Beginner View (default) or Pro View contract for a CanonicalSymbol."""
     canonical = str(CanonicalSymbol.normalize(symbol))
@@ -227,8 +239,10 @@ def build_market_view(
             )
         )
 
+    market_level = asset_class in LONG_HISTORY_ASSET_CLASSES
+
     latest_rsi = _last_non_none(rsi14)
-    if latest_rsi is not None:
+    if latest_rsi is not None and not market_level:
         if latest_rsi >= 70:
             rsi_status: Literal["healthy", "watch", "caution", "neutral"] = "caution"
             rsi_note = "Momentum is elevated (overbought zone above 70); short-term pullbacks are more common."
@@ -266,7 +280,13 @@ def build_market_view(
             )
         )
 
-    if fundamental is not None and fundamental.pe_ratio is not None:
+    if market_level:
+        health_cards.append(_fifty_two_week_card(closes))
+    if asset_class == AssetClass.FUTURE:
+        as_of = ordered_bars[-1].bar_timestamp.date() if ordered_bars else datetime.now(timezone.utc).date()
+        health_cards.append(_contract_card(CanonicalSymbol(canonical).code, as_of))
+
+    if fundamental is not None and fundamental.pe_ratio is not None and not market_level:
         pe = fundamental.pe_ratio
         pe_status: Literal["healthy", "watch", "caution", "neutral"] = (
             "caution" if pe > 40 or pe < 0 else ("watch" if pe > 25 else "healthy")
@@ -294,10 +314,57 @@ def build_market_view(
 
     return BeginnerMarketView(
         symbol=canonical,
+        asset_class=asset_class,
         latest_price=latest_price,
         price_change_pct=price_change_pct,
         plain_summary=plain_summary,
         health_cards=health_cards,
         intelligence_feed=cards,
         data_timestamp_utc=ts_utc,
+    )
+
+
+def _fifty_two_week_card(closes: Sequence[float]) -> HealthCard:
+    """REQ-FH-027: distance of the latest close below the highest close of the last 252 bars."""
+    if len(closes) < FIFTY_TWO_WEEK_BARS:
+        return HealthCard(
+            key="high_52w",
+            title="Distance from 52-Week High",
+            value_display="Insufficient history",
+            status="neutral",
+            explanation=f"At least {FIFTY_TWO_WEEK_BARS} daily bars (about one year) are needed; {len(closes)} available.",
+        )
+    window = closes[-FIFTY_TWO_WEEK_BARS:]
+    high = max(window)
+    latest = closes[-1]
+    below_pct = (high - latest) / high * 100.0 if high > 0 else 0.0
+    status: Literal["healthy", "watch", "caution", "neutral"] = (
+        "healthy" if below_pct <= 10.0 else ("watch" if below_pct <= 20.0 else "caution")
+    )
+    display = "At 52-week high" if below_pct < 0.005 else f"{below_pct:.1f}% below 52-week high"
+    return HealthCard(
+        key="high_52w",
+        title="Distance from 52-Week High",
+        value_display=display,
+        status=status,
+        explanation=(
+            f"The highest close of the last {FIFTY_TWO_WEEK_BARS} trading days was {high:.2f}; "
+            "a drop of more than 20% from a peak is commonly called a bear market."
+        ),
+    )
+
+
+def _contract_card(root: str, as_of: date) -> HealthCard:
+    """REQ-FH-027: front quarterly contract and its Roll Date from the CME calendar."""
+    front = front_quarterly_contract(root, as_of)
+    return HealthCard(
+        key="contract",
+        title="Futures Contract",
+        value_display=f"{front.code}, rolls {front.roll_date.isoformat()}",
+        status="neutral",
+        explanation=(
+            f"This is a main continuous series. The front contract is {front.code} "
+            f"(expires {front.expiry.isoformat()}); trading usually moves to the next quarterly "
+            f"contract on the Roll Date, 8 days before expiry. Prices can jump at a roll."
+        ),
     )

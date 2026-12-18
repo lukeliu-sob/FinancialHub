@@ -159,7 +159,8 @@ async def test_hkex_source_dedupes_codes_and_skips_legacy_rows(catalog) -> None:
     from backend.providers.catalog.sources import default_catalog_sources
 
     sources = {s.listing_exchange: s for s in default_catalog_sources("test-key")}
-    assert list(sources) == ["NASDAQ", "HKEX", "SSE", "SZSE"]
+    # REQ-FH-025 adds INDX, REQ-FH-026 adds the static CME continuous futures list.
+    assert list(sources) == ["NASDAQ", "HKEX", "SSE", "SZSE", "INDX", "CME"]
     hk = sources["HKEX"]
     calls: list[str] = []
 
@@ -209,3 +210,44 @@ async def test_sse_and_szse_sources_keep_same_code_apart(catalog) -> None:
     # A later SZSE sync never deactivates SSE rows that share a code.
     await catalog.sync(sources["SZSE"])
     assert (await catalog.get_active("000001.SHG")) is not None
+
+
+INDX_LIST = [
+    {"Code": "NDX", "Name": "NASDAQ 100", "Country": "USA", "Exchange": "INDX", "Currency": "USD", "Type": "INDEX"},
+    {"Code": "IXIC", "Name": "NASDAQ Composite", "Country": "USA", "Exchange": "INDX", "Currency": "USD", "Type": "INDEX"},
+    {"Code": "GSPC", "Name": "S&P 500 Index", "Country": "USA", "Exchange": "INDX", "Currency": "USD", "Type": "INDEX"},
+    {"Code": "000906", "Name": "China Securities 800", "Country": "China", "Exchange": "INDX", "Currency": "CNY", "Type": "INDEX"},
+]
+
+
+@pytest.mark.asyncio
+async def test_indx_source_loads_every_index_idempotently(catalog) -> None:
+    """REQ-FH-025: every INDX row becomes '<CODE>.INDX' with Asset Class INDEX; re-sync adds no rows."""
+    from backend.providers.catalog.sources import default_catalog_sources
+
+    indx = {s.listing_exchange: s for s in default_catalog_sources("test-key")}["INDX"]
+    calls: list[str] = []
+    rows = list(INDX_LIST)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json=rows)
+
+    indx._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    first = await catalog.sync(indx)
+    assert calls == ["/api/exchange-symbol-list/INDX"]
+    assert first.listing_exchange == "INDX" and first.total == len(INDX_LIST) == first.inserted
+    for row in INDX_LIST:
+        rec = await catalog.get(f"{row['Code']}.INDX")
+        assert rec is not None and rec.asset_class is AssetClass.INDEX and rec.listing_exchange == "INDX"
+    assert (await catalog.get("NDX.INDX")).name_en == "NASDAQ 100"
+
+    second = await catalog.sync(indx)
+    assert second.inserted == 0 and second.updated == len(INDX_LIST)
+    assert len(await catalog.search("nasdaq")) == 2
+
+    rows.pop()  # 000906 no longer listed
+    third = await catalog.sync(indx)
+    assert third.deactivated == 1
+    assert await catalog.get_active("000906.INDX") is None
+    assert (await catalog.get("000906.INDX")).active is False

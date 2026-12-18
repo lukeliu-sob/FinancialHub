@@ -65,3 +65,11 @@ entries:
     verified_by: null
     verified_at: null
     notes: "Owner recorded approval on 2026-12-17; the agent set REQ-FH-023 to deprecated (superseded_by REQ-FH-024), changed FOCUS_SCORE_THRESHOLD to 0.05 and updated tests. Verification fields here are left for the owner. Evaluation labels come from EODHD symbol tags, which are noisy."
+  - date: "2026-12-18"
+    artifact: "spec/requirements.yaml (REQ-FH-025..REQ-FH-027), spec/glossary.md (Proposed Terms), docs/architecture/m4-instrument-search-and-focus-plan.md section 6"
+    origin: "ai-drafted"
+    summary: "Proposed M4.3 asset-class requirements: EODHD INDX index list in the Instrument Catalog (REQ-FH-025), Nasdaq-100 main continuous futures NQ.CME from AKShare (REQ-FH-026), and INDEX/FUTURE Beginner cards with a deterministic CME roll calendar (REQ-FH-027). Data availability checked against live EODHD and AKShare responses on 2026-12-18."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner recorded approved_by/approved_at on 2026-12-18; the agent set status to approved, then implemented after code and tests landed (tests/offline/unit/test_asset_class_views.py, INDX test in test_instrument_catalog.py). The existing default_catalog_sources order assertion was extended with INDX and CME because REQ-FH-025/026 add those sources. Verification fields here are left for the owner."

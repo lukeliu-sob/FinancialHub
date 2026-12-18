@@ -120,6 +120,8 @@ export interface IntelligenceRefreshResponse {
 export interface BeginnerMarketView {
   mode: "beginner";
   symbol: string;
+  /** Instrument Catalog Asset Class; null when the symbol is not in the catalog (REQ-FH-027). */
+  asset_class: AssetClass | null;
   latest_price: number | null;
   price_change_pct: number | null;
   plain_summary: string;

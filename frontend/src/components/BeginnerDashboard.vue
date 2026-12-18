@@ -29,6 +29,18 @@ const REASON_LABELS: Record<string, string> = {
   tool_whitelist_violation: "AI requested an unauthorized action and was blocked",
 };
 
+// REQ-FH-027: INDEX and FUTURE views show market-level cards instead of company cards.
+const ASSET_CLASS_LABELS: Record<string, string> = {
+  EQUITY: "Stock",
+  ETF: "ETF",
+  FUND: "Fund",
+  INDEX: "Index",
+  COMMODITY: "Commodity",
+  FUTURE: "Futures (main continuous)",
+  FX: "Currency",
+  OTHER: "Other",
+};
+
 const STATUS_LABELS: Record<string, string> = {
   healthy: "Healthy",
   watch: "Watch",
@@ -53,6 +65,7 @@ function formatReason(reason?: string): string {
       <div>
         <div class="hero-title-row">
           <span class="mode-pill">Beginner View</span>
+          <span v-if="view.asset_class" class="asset-class-pill">{{ ASSET_CLASS_LABELS[view.asset_class] ?? view.asset_class }}</span>
           <button
             type="button"
             class="watch-btn"

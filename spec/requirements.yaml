@@ -692,3 +692,101 @@ requirements:
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null
+
+  - id: REQ-FH-025
+    type: functional
+    priority: must
+    statement: "The Instrument Catalog also loads every row of the EODHD INDX exchange symbol list as listing exchange INDX, Asset Class INDEX and Canonical Symbol '<CODE>.INDX' (so NDX.INDX is the NASDAQ-100 and IXIC.INDX the NASDAQ Composite), through the existing catalog source interface and with the same idempotent re-sync and inactive-marking rules as REQ-FH-020, and OHLCV Bar history for '.INDX' symbols is served through Read-Through Persistence from EODHD."
+    fit_criterion:
+      metric: "index_catalog_completeness_and_read_through"
+      threshold: "catalog INDX row count == fixture INDX row count, every INDX row has Asset Class INDEX; 0 duplicate rows after a second sync; a second NDX.INDX history request makes 0 Market Provider calls"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_instrument_catalog.py
+        - tests/offline/unit/test_asset_class_views.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "user-request:2026-12-18#realize-m4.3"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#6-asset-classes"
+    obligation_ref: []
+    rationale: "First M4.3 addition from the brainstorm: NASDAQ indices. Verified against live responses on 2026-12-18: the EODHD INDX list has 1,659 rows, all Type INDEX, including IXIC (NASDAQ Composite) and NDX; eod/NDX.INDX and eod/IXIC.INDX return daily bars on the project key. The whole list is loaded (about 1,659 rows) rather than only NASDAQ indices, following the 'everything the exchange lists' decision for REQ-FH-020; search then finds indices by name, for example 'nasdaq 100'."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-020
+      - REQ-FH-005
+    regression_scope:
+      - tests/offline/unit/test_instrument_catalog.py
+      - tests/offline/unit/test_instrument_search.py
+      - tests/offline/unit/test_read_through_market_store.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-026
+    type: functional
+    priority: must
+    statement: "The Instrument Catalog contains the Nasdaq-100 main continuous futures contract as Canonical Symbol NQ.CME with Asset Class FUTURE, listing exchange CME and currency USD, taken from a static continuous-futures list in backend code rather than a download; OHLCV Bar history for '.CME' symbols is fetched from the AKShare foreign futures daily history (Sina code NQ) through Read-Through Persistence, with adjusted_close equal to close and volume stored as reported, a bar dated on or after the current UTC date is not persisted, and every other symbol keeps its existing Market Provider."
+    fit_criterion:
+      metric: "continuous_future_catalog_and_routing"
+      threshold: "NQ.CME present and active after sync with Asset Class FUTURE; fixture AKShare frame maps to bars with adjusted_close == close; 0 bars dated on or after the current UTC date persisted; 0 AKShare calls for non-CME symbols and 0 EODHD calls for NQ.CME; missing akshare package raises ProviderUnavailableError for NQ.CME only"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_asset_class_views.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "user-request:2026-12-18#realize-m4.3"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#6-asset-classes"
+    obligation_ref: []
+    rationale: "The owner decided main continuous futures contracts are enough. EODHD has no Nasdaq-100 futures on the project key (NQ.COMM and NQ.CME return 404, the COMM exchange does not exist; checked 2026-12-18). AKShare 1.19.3 futures_foreign_hist(symbol='NQ') returns 2,244 daily rows ending 2026-12-18 with volume reported as 0 and no contract month, and the latest row is an unfinished session, so today's bar must not be cached. The Sina series is not back-adjusted, so price gaps at rolls are kept as is. A static list keeps the catalog stable because no futures symbol list exists in either provider."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-020
+      - REQ-FH-005
+      - REQ-FH-008
+    regression_scope:
+      - tests/offline/unit/test_instrument_catalog.py
+      - tests/offline/unit/test_read_through_market_store.py
+      - tests/offline/unit/test_market_providers_and_indicators.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-027
+    type: functional
+    priority: should
+    statement: "For a Canonical Symbol whose Instrument Catalog Asset Class is INDEX or FUTURE, the Beginner View response carries that asset_class and shows the Price Trend card (latest close versus its 20-day average), the Price Volatility card, and a Distance from 52-Week High card (percentage below the highest close of the last 252 bars, or 'Insufficient history' with fewer than 252 bars), and shows no Momentum or Valuation card; for FUTURE it also shows a Contract card naming the front quarterly contract (March, June, September or December, e.g. NQH27) and its Roll Date, defined as 8 calendar days before the third Friday of the contract month, where the front contract is the nearest one whose Roll Date is after the latest bar date; all other Asset Classes keep their existing cards, and the values are computed deterministically in backend code without the LLM Gateway."
+    fit_criterion:
+      metric: "asset_class_beginner_cards"
+      threshold: "fixture INDEX and FUTURE views contain exactly the listed card keys; 52-week distance matches a hand-computed fixture; roll-calendar fixtures (including dates on and around a Roll Date and a year end) give the expected contract code and Roll Date; EQUITY view unchanged; 0 LLM Gateway calls"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_asset_class_views.py
+    source:
+      - "user-request:2026-12-17#m4-brainstorm"
+      - "user-request:2026-12-18#realize-m4.3"
+      - "docs/architecture/m4-instrument-search-and-focus-plan.md#6-asset-classes"
+    obligation_ref: []
+    rationale: "Indices and futures have no earnings, so the P/E Valuation card never applies, and RSI is dropped to keep the Beginner card set short. The Contract card follows the CME quarterly cycle for equity index futures (expiry on the third Friday of the contract month, roll eight calendar days earlier, a Thursday). It describes the CME calendar only: the Sina continuous series may switch contracts on a different day, which the rationale records as a known limit."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-010
+      - REQ-FH-025
+      - REQ-FH-026
+    regression_scope:
+      - tests/offline/unit/test_asset_class_views.py
+      - tests/offline/unit/test_market_providers_and_indicators.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null

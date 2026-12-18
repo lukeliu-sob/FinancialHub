@@ -28,7 +28,13 @@ from sqlalchemy import func, select
 from backend.ai.gateway import LLMGateway
 from backend.api.auth import AuthAndRateLimitMiddleware, SlidingWindowRateLimiter, resolve_client_key
 from backend.api.middleware import DisclaimerAndTimestampMiddleware
-from backend.api.view_models import UIMode, build_market_view, to_intelligence_card
+from backend.api.view_models import (
+    LONG_HISTORY_ASSET_CLASSES,
+    LONG_HISTORY_DAYS,
+    UIMode,
+    build_market_view,
+    to_intelligence_card,
+)
 from backend.core.config import Settings
 from backend.core.focus import (
     FOCUS_MAX_ITEMS,
@@ -50,7 +56,7 @@ from backend.core.models import (
     ensure_utc,
 )
 from backend.providers.base import ProviderUnavailableError
-from backend.providers.market.registry import EODHDMarketProvider
+from backend.providers.market.registry import build_default_market_provider
 from backend.providers.news.pipeline import IntelligencePipeline, build_default_pipeline
 from backend.quant.exporter import QuantExporter
 from backend.storage.database import DatabaseManager, IntelligenceItemORM
@@ -186,7 +192,7 @@ def create_app(
     db_mgr = db or DatabaseManager(cfg.database_url)
     owns_db = db is None
 
-    store = market_store or ReadThroughStore(db_mgr, EODHDMarketProvider(api_key=cfg.eodhd_api_key))
+    store = market_store or ReadThroughStore(db_mgr, build_default_market_provider(cfg.eodhd_api_key))
     intel_pipeline = pipeline if pipeline is not None else build_default_pipeline(db_mgr, cfg)
     quant_exporter = exporter or QuantExporter(db_mgr)
     catalog = instrument_catalog or InstrumentCatalog(db_mgr)
@@ -262,8 +268,12 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+        record = await catalog.get(canonical)
+        asset_class = record.asset_class if record is not None else None
         end_d = end_date or datetime.now(timezone.utc).date()
-        start_d = start_date or (end_d - timedelta(days=90))
+        # REQ-FH-027: INDEX/FUTURE cards need 252 bars for the 52-week high.
+        default_days = LONG_HISTORY_DAYS if asset_class in LONG_HISTORY_ASSET_CLASSES else 90
+        start_d = start_date or (end_d - timedelta(days=default_days))
         if start_d > end_d:
             raise HTTPException(status_code=400, detail="start_date must be <= end_date.")
 
@@ -277,7 +287,7 @@ def create_app(
 
         # REQ-FH-018: GET routes never trigger ingestion; use POST /api/v1/intelligence/refresh.
         items = await _load_recent_intelligence(db_mgr, symbol=canonical, limit=15)
-        view = build_market_view(canonical, bars, items, mode=mode)
+        view = build_market_view(canonical, bars, items, mode=mode, asset_class=asset_class)
         return view.model_dump(mode="json")
 
     @app.get("/api/v1/intelligence")

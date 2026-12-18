@@ -1,8 +1,10 @@
-"""Instrument Catalog sources keyed by listing exchange (REQ-FH-020).
+"""Instrument Catalog sources keyed by listing exchange (REQ-FH-020, REQ-FH-025, REQ-FH-026).
 
 Each source returns every instrument listed on one exchange. NASDAQ is served from the
 EODHD exchange symbol list for US; further exchanges (starting with HKEX) plug in as new
-EODHDExchangeCatalogSource configurations or new BaseCatalogSource subclasses.
+EODHDExchangeCatalogSource configurations or new BaseCatalogSource subclasses. Indices come
+from the EODHD INDX list (REQ-FH-025); main continuous futures come from a static list in
+code because neither provider offers a futures symbol list (REQ-FH-026).
 """
 
 from __future__ import annotations
@@ -149,8 +151,47 @@ class EODHDExchangeCatalogSource(BaseCatalogSource):
         return [rec for _, rec in records.values()]
 
 
+# Main continuous futures contracts (REQ-FH-026). Prices come from AKShare (Sina code per root).
+CONTINUOUS_FUTURES: tuple[InstrumentRecord, ...] = (
+    InstrumentRecord(
+        symbol="NQ.CME",
+        asset_class=AssetClass.FUTURE,
+        listing_exchange="CME",
+        name_en="Nasdaq-100 E-mini Futures (Main Continuous)",
+        currency="USD",
+        instrument_type="Continuous Future",
+    ),
+)
+
+
+class StaticCatalogSource(BaseCatalogSource):
+    """Catalog source backed by a fixed list of records defined in code."""
+
+    source_id = "static_catalog"
+
+    def __init__(self, listing_exchange: str, records: tuple[InstrumentRecord, ...] | list[InstrumentRecord]) -> None:
+        self.listing_exchange = listing_exchange
+        self._records = [r for r in records if r.listing_exchange == listing_exchange]
+
+    async def fetch_instruments(self) -> list[InstrumentRecord]:
+        return list(self._records)
+
+
+def continuous_futures_source() -> StaticCatalogSource:
+    return StaticCatalogSource("CME", CONTINUOUS_FUTURES)
+
+
 def default_catalog_sources(api_key: str) -> list[BaseCatalogSource]:
-    """Listing exchanges in the Instrument Catalog: NASDAQ, HKEX, SSE and SZSE (REQ-FH-020)."""
+    """Catalog sources: NASDAQ, HKEX, SSE, SZSE and INDX from EODHD (only with an API key),
+    plus the static CME continuous futures list (REQ-FH-020, REQ-FH-025, REQ-FH-026)."""
+    sources: list[BaseCatalogSource] = []
+    if api_key.strip():
+        sources.extend(_eodhd_catalog_sources(api_key))
+    sources.append(continuous_futures_source())
+    return sources
+
+
+def _eodhd_catalog_sources(api_key: str) -> list[BaseCatalogSource]:
     return [
         EODHDExchangeCatalogSource(api_key),
         EODHDExchangeCatalogSource(
@@ -174,5 +215,12 @@ def default_catalog_sources(api_key: str) -> list[BaseCatalogSource]:
             eodhd_exchange_code="SHE",
             exchange_filter="SHE",
             symbol_suffix="SHE",
+        ),
+        EODHDExchangeCatalogSource(
+            api_key,
+            listing_exchange="INDX",
+            eodhd_exchange_code="INDX",
+            exchange_filter="INDX",
+            symbol_suffix="INDX",
         ),
     ]
