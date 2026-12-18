@@ -89,7 +89,7 @@ def _empty_state_texts() -> list[str]:
 
 def test_empty_states_are_one_sentence() -> None:
     texts = _empty_state_texts()
-    assert len(texts) >= 5  # News Hub, Beginner, Pro, Watchlist, Focus
+    assert len(texts) >= 7  # News Hub, Beginner, Pro, Watchlist, Focus, Search (no query, no match)
     for text in texts:
         assert len(re.findall(r"[.!?](\s|$)", text.strip())) <= 1, text
 
@@ -206,3 +206,31 @@ async def test_market_route_start_date_returns_only_bars_in_period(tmp_path) -> 
         assert "asset_class" in body and body["asset_class"] is None
     finally:
         await db.close()
+
+
+def test_search_page_and_search_button_are_wired() -> None:
+    """REQ-FH-035: Search button and Enter route to the Search page; the page pages and filters via the API."""
+    box = _read("components/InstrumentSearch.vue")
+    page = _read("components/SearchView.vue")
+    app = _read("App.vue")
+    nav = _read("components/SidebarNav.vue")
+    assert "searchBoxAction(" in box and 'emit("search", action.query)' in box
+    assert "@click=\"submitSearch('button')\"" in box and 'v-if="showSearchButton"' in box
+    assert ':show-search-button="true"' in app and '@search="openSearchPage"' in app
+    assert "<SearchView" in app and "search: \"Search\"" in app
+    assert "selectNav('search')" in nav
+    # Result fields and actions.
+    for field in ("item.symbol", "item.name_en", "item.asset_class", "item.listing_exchange", "item.currency"):
+        assert field in page
+    assert "emit('open-symbol', item.symbol)" in page and "emit('add-symbol', item.symbol)" in page
+    assert "★ Watching" in page
+    assert "Page {{ page }} of {{ totalPages }}" in page and "{{ total }} matches" in page
+    assert 'v-for="f in ASSET_CLASS_FILTERS"' in page and 'v-for="ex in EXCHANGE_FILTERS"' in page
+    # Requests only on submit, filter or page change: load() is called from exactly those handlers.
+    script = page.split("</script>")[0]
+    assert script.count("searchInstruments(") == 1
+    assert script.count("void load()") == 4  # submit, setAssetClass, setExchange, goPage
+    assert "watch(draft" not in script and 'v-model="draft"' in page
+    for handler in ("function setAssetClass", "function setExchange"):
+        body = script[script.index(handler):].split("\n}\n", 1)[0]
+        assert "page.value = 1;" in body

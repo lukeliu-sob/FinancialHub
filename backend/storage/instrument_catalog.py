@@ -1,4 +1,4 @@
-"""Instrument Catalog persistence, sync and search (REQ-FH-020, REQ-FH-021)."""
+"""Instrument Catalog persistence, sync and search (REQ-FH-020, REQ-FH-034 superseding REQ-FH-021)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from backend.storage.database import DatabaseManager, InstrumentORM
 
 SEARCH_MAX_RESULTS = 20
 SEARCH_MAX_QUERY_LENGTH = 32
+SEARCH_MAX_OFFSET = 980  # REQ-FH-034: browsing stops at 1,000 matches
 
 
 class CatalogSyncError(RuntimeError):
@@ -20,7 +21,15 @@ class CatalogSyncError(RuntimeError):
 
 
 class InvalidSearchQuery(ValueError):
-    """Raised for queries outside 1..32 printable ASCII characters (REQ-FH-021)."""
+    """Raised for queries outside 1..32 printable ASCII characters (REQ-FH-034)."""
+
+
+@dataclass(frozen=True)
+class SearchPage:
+    """One page of ranked search results plus the total number of filtered matches (REQ-FH-034)."""
+
+    results: list[InstrumentRecord]
+    total: int
 
 
 @dataclass(frozen=True)
@@ -186,24 +195,38 @@ class InstrumentCatalog:
         return {row.symbol: _to_record(row) for row in rows}
 
     async def search(self, query: str, limit: int = SEARCH_MAX_RESULTS) -> list[InstrumentRecord]:
-        """REQ-FH-021: rank active catalog entries; never calls a Market Provider."""
+        """First page of ranked matches without filters (dropdown suggestions)."""
+        return (await self.search_page(query, limit)).results
+
+    async def search_page(
+        self,
+        query: str,
+        limit: int = SEARCH_MAX_RESULTS,
+        *,
+        offset: int = 0,
+        asset_class: AssetClass | None = None,
+        listing_exchange: str | None = None,
+    ) -> SearchPage:
+        """REQ-FH-034: rank active catalog entries, filter, count and page; never calls a Market Provider."""
         cleaned = validate_search_query(query)
         limit = max(1, min(limit, SEARCH_MAX_RESULTS))
+        offset = max(0, min(offset, SEARCH_MAX_OFFSET))
         upper_pat = _escape_like(cleaned.upper()) + "%"
         lower_pat = "%" + _escape_like(cleaned.lower()) + "%"
+        conditions = [
+            InstrumentORM.active.is_(True),
+            or_(
+                InstrumentORM.symbol == cleaned.upper(),
+                InstrumentORM.code.like(upper_pat, escape="\\"),
+                func.lower(InstrumentORM.name_en).like(lower_pat, escape="\\"),
+            ),
+        ]
+        if asset_class is not None:
+            conditions.append(InstrumentORM.asset_class == asset_class.value)
+        if listing_exchange is not None:
+            conditions.append(InstrumentORM.listing_exchange == listing_exchange)
         async with self.db.session_factory() as session:
-            rows = (
-                await session.execute(
-                    select(InstrumentORM).where(
-                        InstrumentORM.active.is_(True),
-                        or_(
-                            InstrumentORM.symbol == cleaned.upper(),
-                            InstrumentORM.code.like(upper_pat, escape="\\"),
-                            func.lower(InstrumentORM.name_en).like(lower_pat, escape="\\"),
-                        ),
-                    )
-                )
-            ).scalars().all()
+            rows = (await session.execute(select(InstrumentORM).where(*conditions))).scalars().all()
 
         ranked: list[tuple[int, str, InstrumentORM]] = []
         for row in rows:
@@ -211,4 +234,7 @@ class InstrumentCatalog:
             if rank is not None:
                 ranked.append((rank, row.code, row))
         ranked.sort(key=lambda t: (t[0], t[1]))
-        return [_to_record(row) for _, _, row in ranked[:limit]]
+        return SearchPage(
+            results=[_to_record(row) for _, _, row in ranked[offset : offset + limit]],
+            total=len(ranked),
+        )

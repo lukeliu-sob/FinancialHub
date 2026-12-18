@@ -1,8 +1,11 @@
 <script setup lang="ts">
-// REQ-FH-021: one search box backed by the local Instrument Catalog (ARIA combobox pattern).
+// REQ-FH-034/035: search box backed by the local Instrument Catalog (ARIA combobox pattern).
+// With showSearchButton, Enter or the Search button opens the Search page unless a suggestion
+// was chosen with the arrow keys or a complete Canonical Symbol was typed.
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ApiError, searchInstruments } from "../services/apiClient";
 import type { InstrumentRecordDTO } from "../types/api";
+import { CANONICAL_RE, searchBoxAction } from "../utils/search";
 
 const props = withDefaults(
   defineProps<{
@@ -11,8 +14,10 @@ const props = withDefaults(
     label?: string;
     placeholder?: string;
     idPrefix?: string;
+    showSearchButton?: boolean;
   }>(),
   {
+    showSearchButton: false,
     label: "Search products",
     placeholder: "Name or code, e.g. apple, NVDA",
     idPrefix: "instrument-search",
@@ -23,9 +28,9 @@ const emit = defineEmits<{
   (e: "open-symbol", symbol: string): void;
   (e: "add-symbol", symbol: string): void;
   (e: "auth-required"): void;
+  (e: "search", query: string): void;
 }>();
 
-const CANONICAL_RE = /^[A-Z0-9][A-Z0-9-]{0,14}\.[A-Z]{2,6}$/;
 const PRINTABLE_ASCII_RE = /^[\x20-\x7E]{1,32}$/;
 
 const query = ref("");
@@ -34,6 +39,8 @@ const expanded = ref(false);
 const activeIndex = ref(-1);
 const loading = ref(false);
 const errorMsg = ref<string | null>(null);
+// True once the user moves through suggestions with the arrow keys (REQ-FH-035).
+const navigated = ref(false);
 
 let debounceTimer: number | undefined;
 let controller: AbortController | null = null;
@@ -64,7 +71,9 @@ async function runSearch(text: string) {
     const resp = await searchInstruments(text, props.apiToken, controller.signal);
     if (text !== query.value.trim()) return;
     results.value = resp.results;
-    activeIndex.value = resp.results.length ? 0 : -1;
+    // The Search-page box highlights nothing until the user navigates, so Enter means "show all results".
+    activeIndex.value = resp.results.length && !props.showSearchButton ? 0 : -1;
+    navigated.value = false;
     expanded.value = true;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") return;
@@ -80,6 +89,7 @@ async function runSearch(text: string) {
 
 watch(query, (value) => {
   window.clearTimeout(debounceTimer);
+  navigated.value = false;
   const text = value.trim();
   if (!text) {
     controller?.abort();
@@ -110,7 +120,31 @@ function choose(symbol: string) {
   close();
 }
 
+function submitSearch(trigger: "enter" | "button") {
+  const current = activeIndex.value >= 0 ? results.value[activeIndex.value] : undefined;
+  const action = searchBoxAction({
+    trigger,
+    query: query.value,
+    navigatedSymbol: navigated.value && expanded.value && current ? current.symbol : null,
+  });
+  if (action.kind === "open") {
+    choose(action.symbol);
+  } else if (action.kind === "search") {
+    emit("search", action.query);
+    query.value = "";
+    close();
+  }
+}
+
 function onKeydown(event: KeyboardEvent) {
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && results.value.length) {
+    navigated.value = true;
+  }
+  if (event.key === "Enter" && props.showSearchButton) {
+    event.preventDefault();
+    submitSearch("enter");
+    return;
+  }
   if (event.key === "ArrowDown") {
     event.preventDefault();
     if (!expanded.value && results.value.length) expanded.value = true;
@@ -170,6 +204,15 @@ onBeforeUnmount(() => {
       @focus="expanded = results.length > 0 || !!errorMsg"
       @blur="onBlur"
     />
+    <button
+      v-if="showSearchButton"
+      type="button"
+      class="btn-secondary btn-sm instrument-search-btn"
+      @mousedown.prevent
+      @click="submitSearch('button')"
+    >
+      Search
+    </button>
     <span :id="statusId" class="visually-hidden" aria-live="polite">{{ statusText }}</span>
 
     <ul v-show="expanded" :id="listboxId" class="instrument-search-list" role="listbox" :aria-label="label">

@@ -27,9 +27,9 @@ REQ-FH-019,scripts/gate.py,tests/offline/adversarial/test_gate_language.py,none
 REQ-FH-020,backend/storage/instrument_catalog.py,tests/offline/unit/test_instrument_catalog.py,none
 REQ-FH-020,backend/providers/catalog/sources.py,tests/offline/unit/test_instrument_catalog.py,none
 REQ-FH-020,backend/worker/catalog_sync.py,tests/offline/unit/test_instrument_catalog.py,none
-REQ-FH-021,backend/storage/instrument_catalog.py,tests/offline/unit/test_instrument_search.py,none
-REQ-FH-021,backend/api/app.py,tests/offline/unit/test_instrument_search.py,none
-REQ-FH-021,frontend/src/components/InstrumentSearch.vue,none,none
+REQ-FH-034,backend/storage/instrument_catalog.py,tests/offline/unit/test_instrument_search.py,none
+REQ-FH-034,backend/api/app.py,tests/offline/unit/test_instrument_search.py,none
+REQ-FH-035,frontend/src/components/InstrumentSearch.vue,frontend/tests/search.test.ts,none
 REQ-FH-022,backend/storage/watchlist_store.py,tests/offline/unit/test_watchlist_api.py,none
 REQ-FH-022,backend/api/app.py,tests/offline/unit/test_watchlist_api.py,none
 REQ-FH-022,backend/worker/scheduler.py,tests/offline/unit/test_watchlist_api.py,none
@@ -56,3 +56,7 @@ REQ-FH-030,frontend/src/utils/pagination.ts,frontend/tests/pagination.test.ts,no
 REQ-FH-033,frontend/src/components/ProDashboard.vue,frontend/tests/chartScale.test.ts,none
 REQ-FH-033,frontend/src/utils/chartScale.ts,frontend/tests/chartScale.test.ts,none
 REQ-FH-033,frontend/src/App.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-034,backend/providers/catalog/sources.py,tests/offline/unit/test_instrument_search.py,none
+REQ-FH-035,frontend/src/components/SearchView.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-035,frontend/src/utils/search.ts,frontend/tests/search.test.ts,none
+REQ-FH-035,frontend/src/App.vue,tests/offline/unit/test_frontend_copy.py,none

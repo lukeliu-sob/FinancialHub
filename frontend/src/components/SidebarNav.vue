@@ -88,6 +88,17 @@ function submitToken() {
       <button
         type="button"
         class="nav-item"
+        :class="{ active: activeSection === 'search' }"
+        :aria-current="activeSection === 'search' ? 'page' : undefined"
+        @click="selectNav('search')"
+      >
+        <span class="nav-icon" aria-hidden="true">⌕</span>
+        <span class="nav-label">Search</span>
+      </button>
+
+      <button
+        type="button"
+        class="nav-item"
         :class="{ active: activeSection === 'watchlist' }"
         :aria-current="activeSection === 'watchlist' ? 'page' : undefined"
         @click="selectNav('watchlist')"

@@ -6,7 +6,7 @@ Wires together:
 - ReadThroughStore (REQ-FH-005), IntelligencePipeline (REQ-FH-006), QuantExporter (REQ-FH-001)
 - LLMGateway & prompt-injection guardrails (REQ-FH-002, REQ-FH-003)
 - Beginner/Pro view models (REQ-FH-010)
-- Instrument Catalog search (REQ-FH-021) and server-persisted Watchlist (REQ-FH-022)
+- Instrument Catalog search (REQ-FH-034, superseding REQ-FH-021) and server-persisted Watchlist (REQ-FH-022)
 - Deterministic Focus Items for the Watchlist view (REQ-FH-024)
 """
 
@@ -50,6 +50,7 @@ from backend.core.indicators import (
     extract_adjusted_closes,
 )
 from backend.core.models import (
+    AssetClass,
     CanonicalSymbol,
     CredibilityTier,
     IntelligenceItem,
@@ -60,7 +61,13 @@ from backend.providers.market.registry import build_default_market_provider
 from backend.providers.news.pipeline import IntelligencePipeline, build_default_pipeline
 from backend.quant.exporter import QuantExporter
 from backend.storage.database import DatabaseManager, IntelligenceItemORM
-from backend.storage.instrument_catalog import InstrumentCatalog, InvalidSearchQuery, SEARCH_MAX_RESULTS
+from backend.storage.instrument_catalog import (
+    SEARCH_MAX_OFFSET,
+    SEARCH_MAX_RESULTS,
+    InstrumentCatalog,
+    InvalidSearchQuery,
+)
+from backend.providers.catalog.sources import LISTING_EXCHANGES
 from backend.storage.market_store import ReadThroughStore
 from backend.storage.watchlist_store import WatchlistFullError, WatchlistStore
 
@@ -357,16 +364,28 @@ def create_app(
     async def search_instruments(
         q: str = Query(..., min_length=1, max_length=32),
         limit: int = Query(default=SEARCH_MAX_RESULTS, ge=1, le=SEARCH_MAX_RESULTS),
+        offset: int = Query(default=0, ge=0, le=SEARCH_MAX_OFFSET),
+        asset_class: AssetClass | None = Query(default=None),
+        listing_exchange: str | None = Query(default=None),
     ) -> dict[str, Any]:
-        # REQ-FH-021: answered from the local Instrument Catalog only, never a Market Provider.
+        # REQ-FH-034: answered from the local Instrument Catalog only, never a Market Provider.
+        exchange = listing_exchange.strip().upper() if listing_exchange is not None else None
+        if exchange is not None and exchange not in LISTING_EXCHANGES:
+            raise HTTPException(
+                status_code=422, detail=f"listing_exchange must be one of {', '.join(LISTING_EXCHANGES)}."
+            )
         try:
-            results = await catalog.search(q, limit)
+            page = await catalog.search_page(
+                q, limit, offset=offset, asset_class=asset_class, listing_exchange=exchange
+            )
         except InvalidSearchQuery as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {
             "query": q.strip(),
-            "count": len(results),
-            "results": [r.model_dump(mode="json") for r in results],
+            "count": len(page.results),
+            "total": page.total,
+            "offset": offset,
+            "results": [r.model_dump(mode="json") for r in page.results],
         }
 
     async def _watchlist_payload() -> dict[str, Any]:

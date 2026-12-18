@@ -97,3 +97,11 @@ entries:
     verified_by: null
     verified_at: null
     notes: "Owner asked to append the duration option to REQ-FH-031; because REQ-FH-031 is approved and implemented, AGENTS.md requires a superseding entry instead of editing it. REQ-FH-032 is withdrawn and not reused, hence 033. Owner approved 2026-12-18; the agent set REQ-FH-031 to deprecated (superseded_by REQ-FH-033), moved its trace rows, and implemented 033 (duration buttons, start_date reload, asset_class on the Pro View, tests in chartScale.test.ts and test_frontend_copy.py). Verification fields here are left for the owner."
+  - date: "2026-12-18"
+    artifact: "spec/requirements.yaml (REQ-FH-034, REQ-FH-035), docs/architecture/m6-search-page-plan.md"
+    origin: "ai-drafted"
+    summary: "Proposed a search results page: REQ-FH-034 supersedes REQ-FH-021 to add asset_class/listing_exchange filters, offset paging and a total count to the catalog search API; REQ-FH-035 adds a Search page with filters and pages of 20, and a Search button on the topbar box (Enter opens the page unless a suggestion was chosen with the arrow keys)."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner approved 2026-12-18 without answering the open questions; drafted defaults used. The agent set REQ-FH-021 to deprecated (superseded_by REQ-FH-034), moved its trace rows, and implemented 034/035 (search_page, route filters/offset/total, SearchView.vue, Search button, sidebar entry, utils/search.ts). Existing REQ-FH-021 search tests kept and extended. Verification fields here are left for the owner."

@@ -4,6 +4,7 @@ import BeginnerDashboard from "./components/BeginnerDashboard.vue";
 import InstrumentSearch from "./components/InstrumentSearch.vue";
 import NewsHubView from "./components/NewsHubView.vue";
 import ProDashboard from "./components/ProDashboard.vue";
+import SearchView from "./components/SearchView.vue";
 import SidebarNav from "./components/SidebarNav.vue";
 import WatchlistView from "./components/WatchlistView.vue";
 import {
@@ -96,7 +97,16 @@ const SECTION_TITLES: Record<NavSection, string> = {
   market: "Markets",
   news: "News Hub",
   watchlist: "Watchlist",
+  search: "Search",
 };
+
+// REQ-FH-035: each topbar search bumps the nonce so the Search page reruns even for the same text.
+const searchRequest = ref<{ query: string; nonce: number }>({ query: "", nonce: 0 });
+
+function openSearchPage(query: string) {
+  searchRequest.value = { query, nonce: searchRequest.value.nonce + 1 };
+  activeSection.value = "search";
+}
 
 const visibleAnalysis = computed(() => {
   if (!viewData.value || !analysisData.value) return null;
@@ -357,6 +367,8 @@ onMounted(() => {
             :api-token="apiToken"
             :watchlist="watchlist"
             id-prefix="topbar-search"
+            :show-search-button="true"
+            @search="openSearchPage"
             @open-symbol="openSymbol"
             @add-symbol="addWatchSymbol"
             @auth-required="authRequired = true"
@@ -440,6 +452,16 @@ onMounted(() => {
           :api-token="apiToken"
           @open-symbol="openSymbol"
           @update-count="(total) => (newsCount = total)"
+          @auth-required="authRequired = true"
+        />
+
+        <SearchView
+          v-else-if="activeSection === 'search'"
+          :request="searchRequest"
+          :watchlist="watchlist"
+          :api-token="apiToken"
+          @open-symbol="openSymbol"
+          @add-symbol="addWatchSymbol"
           @auth-required="authRequired = true"
         />
 

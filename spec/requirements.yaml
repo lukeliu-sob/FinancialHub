@@ -590,15 +590,15 @@ requirements:
     origin: ai-drafted
     approved_by: project-owner
     approved_at: "2026-12-17"
-    status: implemented
+    status: deprecated
     depends_on:
       - REQ-FH-020
       - REQ-FH-007
     regression_scope:
       - tests/offline/unit/test_instrument_search.py
-    superseded_by: null
-    deprecated_reason: null
-    deprecated_date: null
+    superseded_by: REQ-FH-034
+    deprecated_reason: "Superseded by REQ-FH-034 (owner request 2026-12-18): same catalog-only ranked search plus asset_class/listing_exchange filters, offset paging and a total count for the Search page (REQ-FH-035)."
+    deprecated_date: "2026-12-18"
 
   - id: REQ-FH-022
     type: functional
@@ -945,6 +945,71 @@ requirements:
       - tests/offline/unit/test_frontend_copy.py
       - tests/offline/unit/test_view_models.py
       - tests/offline/unit/test_asset_class_views.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-034
+    type: functional
+    priority: must
+    statement: "GET /api/v1/instruments/search?q=<text> answers only from the local Instrument Catalog without calling any Market Provider, ranks active instruments by exact code match, then code prefix match, then name word-prefix match, then name substring match, with ties broken by code, and returns one page of at most 20 of them together with the total number of matches; optional parameters asset_class (an Asset Class value) and listing_exchange restrict the matches before ranking and counting, and offset (0 to 980) selects the page start; matching is case-insensitive, queries outside 1 to 32 printable ASCII characters and unknown filter values return HTTP 422, and the route is subject to authentication and rate limiting when AUTH_ENABLED is true."
+    fit_criterion:
+      metric: "search_ranking_filters_paging_and_provider_isolation"
+      threshold: "fixture queries return the expected ordered lists; total equals the number of filtered matches; offset pages concatenate to the full ranked list without gaps or duplicates; asset_class and listing_exchange filters return only matching rows; 0 Market Provider calls during search; invalid queries, offsets and filter values return 422; requests without the new parameters return the same results as REQ-FH-021"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_instrument_search.py
+    source:
+      - "user-request:2026-12-18#search-results-page"
+      - "docs/architecture/m6-search-page-plan.md#2-search-api"
+    obligation_ref: []
+    rationale: "Supersedes REQ-FH-021, whose route returns only the first 20 matches with no filters, which is enough for a dropdown but not for a results page: a broad query such as 'bank' or 'china' matches hundreds of the about 17,000 catalog rows across NASDAQ, HKEX, SSE, SZSE, INDX and CME. Ranking, catalog-only answering, ASCII validation and auth are unchanged; the 20-row page cap is kept so each response stays small, and offset up to 980 caps browsing at 1,000 matches."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-020
+      - REQ-FH-007
+      - REQ-FH-025
+      - REQ-FH-026
+    regression_scope:
+      - tests/offline/unit/test_instrument_search.py
+      - tests/offline/unit/test_instrument_catalog.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-035
+    type: functional
+    priority: should
+    statement: "The frontend has a Search page, reachable from the sidebar and from the topbar search box, which gains a Search button; pressing the button, or Enter when the user has not moved to a suggestion with the arrow keys, opens the Search page for the typed query, while clicking a suggestion, choosing one with the arrow keys and Enter, or pressing Enter on a complete Canonical Symbol still opens that product directly; the Search page shows its own query box, the total number of matches, filter chips for Asset Class and listing exchange, and results in pages of 20 with previous/next controls and a 'page X of Y' indicator, each result showing Canonical Symbol, English name, Asset Class, listing exchange and currency with Open and Add to Watchlist actions (Watching when already on the Watchlist); results are requested from GET /api/v1/instruments/search only when the query is submitted or a filter or page changes, a filter change returns to page 1, and an empty result shows one sentence."
+    fit_criterion:
+      metric: "search_page_navigation_and_paging"
+      threshold: "unit tests of the search-box decision (button, Enter without arrow navigation, arrow-selected Enter, complete Canonical Symbol) give the expected action; paging and filter helpers produce the right offset and reset to page 1; Search page renders count, filter chips, pager and the five result fields with Open and Add actions; 1 API request per submit, filter or page change and 0 per keystroke on the Search page; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/search.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#search-results-page"
+      - "docs/architecture/m6-search-page-plan.md#3-search-page"
+    obligation_ref: []
+    rationale: "Users can only see the 20-item dropdown today, and Enter opens the first suggestion even when the user wanted to browse, which makes similar names hard to compare. A results page with filters and paging lets them narrow by market and kind. Keeping suggestion clicks and complete codes as direct jumps preserves the fast path for users who know the code."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-034
+      - REQ-FH-022
+      - REQ-FH-010
+    regression_scope:
+      - frontend/tests/search.test.ts
+      - tests/offline/unit/test_frontend_copy.py
+      - tests/offline/unit/test_watchlist_api.py
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null

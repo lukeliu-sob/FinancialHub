@@ -1,4 +1,5 @@
-"""Offline tests for REQ-FH-021: catalog-only instrument search ranking and validation."""
+"""Offline tests for REQ-FH-034 (superseding REQ-FH-021): catalog-only instrument search ranking,
+validation, filters, paging and total count."""
 
 from __future__ import annotations
 
@@ -157,5 +158,90 @@ async def test_search_requires_auth_when_enabled(tmp_path) -> None:
                 headers={"Authorization": "Bearer s3cret-token-value"},
             )
             assert ok.status_code == 200
+    finally:
+        await db.close()
+
+
+class _HkSource(BaseCatalogSource):
+    listing_exchange = "HKEX"
+
+    async def fetch_instruments(self) -> list[InstrumentRecord]:
+        return [
+            InstrumentRecord(symbol="0939.HK", asset_class=AssetClass.EQUITY, listing_exchange="HKEX", name_en="China Construction Bank"),
+            InstrumentRecord(symbol="2800.HK", asset_class=AssetClass.ETF, listing_exchange="HKEX", name_en="Tracker Fund of Hong Kong"),
+        ]
+
+
+@pytest.mark.asyncio
+async def test_search_page_filters_count_and_offsets(tmp_path) -> None:
+    """REQ-FH-034: total counts filtered matches; offset pages concatenate to the ranked list."""
+    db, catalog = await _seeded(tmp_path)
+    try:
+        await catalog.sync(_HkSource())
+        full = await catalog.search_page("zeta", 20)
+        assert full.total == 30 and len(full.results) == 20
+        second = await catalog.search_page("zeta", 20, offset=20)
+        assert second.total == 30 and len(second.results) == 10
+        every = [r.symbol for r in full.results + second.results]
+        assert len(set(every)) == 30
+        assert every == sorted(every)  # same rank tier, ties by code
+        assert (await catalog.search_page("zeta", 20, offset=40)).results == []
+
+        funds = await catalog.search_page("a", 20, asset_class=AssetClass.FUND)
+        assert funds.total == 30 and all(r.asset_class is AssetClass.FUND for r in funds.results)
+        etfs = await catalog.search_page("a", 20, asset_class=AssetClass.ETF)
+        assert {r.symbol for r in etfs.results} == {"AAPU.US", "2800.HK"}
+
+        hk = await catalog.search_page("china", 20, listing_exchange="HKEX")
+        assert [r.symbol for r in hk.results] == ["0939.HK"] and hk.total == 1
+        both = await catalog.search_page("a", 20, asset_class=AssetClass.ETF, listing_exchange="NASDAQ")
+        assert [r.symbol for r in both.results] == ["AAPU.US"]
+
+        # Without filters the first page equals the REQ-FH-021 behaviour.
+        assert [r.symbol for r in (await catalog.search_page("app")).results] == [
+            "APP.US", "APPF.US", "AAPL.US", "PINE.US", "SNAP.US"
+        ]
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_search_api_paging_filters_and_validation(tmp_path) -> None:
+    db, catalog = await _seeded(tmp_path)
+    provider = _CountingProvider()
+    try:
+        await catalog.sync(_HkSource())
+        app = create_app(
+            Settings(database_url="sqlite+aiosqlite:///:memory:"),
+            db=db,
+            market_store=ReadThroughStore(db, provider),
+            pipeline=IntelligencePipeline(db, []),
+            instrument_catalog=catalog,
+        )
+        url = "/api/v1/instruments/search"
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            first = (await client.get(url, params={"q": "zeta"})).json()
+            second = (await client.get(url, params={"q": "zeta", "offset": 20})).json()
+            assert (first["total"], first["count"], first["offset"]) == (30, 20, 0)
+            assert (second["total"], second["count"], second["offset"]) == (30, 10, 20)
+            assert not {r["symbol"] for r in first["results"]} & {r["symbol"] for r in second["results"]}
+
+            hk = (await client.get(url, params={"q": "china", "listing_exchange": "hkex"})).json()
+            assert [r["symbol"] for r in hk["results"]] == ["0939.HK"]
+            etf = (await client.get(url, params={"q": "a", "asset_class": "ETF"})).json()
+            assert etf["total"] == 2
+
+            plain = (await client.get(url, params={"q": "apple"})).json()
+            assert [r["symbol"] for r in plain["results"]] == ["AAPL.US", "PINE.US", "SNAP.US"]
+            assert plain["total"] == 3
+
+            for params in (
+                {"q": "a", "offset": 981},
+                {"q": "a", "offset": -1},
+                {"q": "a", "asset_class": "CRYPTO"},
+                {"q": "a", "listing_exchange": "NYSE"},
+            ):
+                assert (await client.get(url, params=params)).status_code == 422, params
+        assert provider.calls == 0
     finally:
         await db.close()
