@@ -146,6 +146,8 @@ export interface OHLCVBarDTO {
 export interface ProMarketView {
   mode: "pro";
   symbol: string;
+  /** Instrument Catalog Asset Class; picks the chart's default duration (REQ-FH-033). */
+  asset_class: AssetClass | null;
   latest_price: number | null;
   bars: OHLCVBarDTO[];
   indicators: {

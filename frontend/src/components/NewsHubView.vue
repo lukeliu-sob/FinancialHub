@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ApiError, fetchIntelligence, refreshIntelligence, safeHref } from "../services/apiClient";
+import { ApiError, fetchIntelligence, refreshIntelligence } from "../services/apiClient";
 import type {
   CredibilityTier,
   IntelligenceListResponse,
   IntelligenceRefreshResponse,
 } from "../types/api";
-import CredibilityBadge from "./CredibilityBadge.vue";
+import NewsFeedList from "./NewsFeedList.vue";
 
 const props = defineProps<{
   apiToken: string;
@@ -130,11 +130,7 @@ onMounted(() => {
   <section class="dashboard-section">
     <div class="hero-card">
       <div>
-        <span class="mode-pill pro">Intelligence Hub</span>
         <h2>Global Financial News Hub</h2>
-        <p class="plain-summary">
-          Aggregates T1 official sources (Fed and others), T2 established media (Sina 7x24 / EODHD / CNBC) and T3 social views (Hacker News / Zhihu), grouped by credibility tier.
-        </p>
       </div>
       <div class="hero-actions">
         <button type="button" class="btn-primary" :disabled="refreshing" @click="handleRefresh">
@@ -217,42 +213,13 @@ onMounted(() => {
         Loading news...
       </div>
 
-      <div v-else-if="filteredItems.length === 0" class="muted">
-        No news matches the current filters. Click "Refresh now" at the top right to pull the latest items.
-      </div>
-
-      <ul v-else class="intel-list">
-        <li v-for="(item, idx) in filteredItems" :key="`${item.source_id}-${item.published_at}-${idx}`" class="intel-item">
-          <div class="intel-top">
-            <CredibilityBadge :badge="item.credibility_badge" />
-            <span class="source-pill">{{ item.source_id }}</span>
-            <span class="intel-meta">UTC: {{ item.published_at }}</span>
-          </div>
-          <h4>
-            <a
-              v-if="safeHref(item.url)"
-              :href="safeHref(item.url)!"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ item.title }}
-            </a>
-            <span v-else>{{ item.title }}</span>
-          </h4>
-          <p v-if="item.snippet" class="intel-snippet">{{ item.snippet }}</p>
-          <div v-if="item.related_symbols.length" class="symbol-tags">
-            <button
-              v-for="sym in item.related_symbols"
-              :key="sym"
-              type="button"
-              class="symbol-tag"
-              @click="emit('open-symbol', sym)"
-            >
-              {{ sym }}
-            </button>
-          </div>
-        </li>
-      </ul>
+      <NewsFeedList
+        v-else
+        :items="filteredItems"
+        :show-symbols="true"
+        empty-text="No news matches these filters; try Refresh now."
+        @open-symbol="(sym) => emit('open-symbol', sym)"
+      />
     </div>
   </section>
 </template>

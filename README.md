@@ -127,15 +127,17 @@ GET routes never trigger news collection. On-demand collection goes only through
   python scripts/gate.py --docs                 # documentation sync only (REQ-FH-014, REQ-FH-017)
   python scripts/gen_docs.py                    # regenerate README endpoint table & .env.example keys (REQ-FH-017)
   ```
-- CI (`.github/workflows/governance-gate.yml`) runs the same gate on every pull request (`--base origin/<target>`) and push to `main`, plus the frontend build, so skipping local hooks with `--no-verify` is still caught.
+- CI (`.github/workflows/governance-gate.yml`) runs the same gate on every pull request (`--base origin/<target>`) and push to `main`, plus the frontend build and Vitest unit tests, so skipping local hooks with `--no-verify` is still caught.
 - Enable the git hook once per clone so commits that change mapped code without its docs are rejected (waive with a `Docs-Impact: none - <reason>` commit trailer):
   ```bash
   git config core.hooksPath .githooks
   ```
-- Frontend typecheck & production build:
+- Frontend typecheck & production build, and unit tests (pagination, Focus rotation, price-chart scales):
   ```bash
   npm --prefix frontend run build
+  npm --prefix frontend test
   ```
+- The Beginner View `plain_summary` is one sentence (latest close and change); news lists are paginated client-side, 5-10 items per page (REQ-FH-028, REQ-FH-029); the Pro View chart has 1M/3M/6M/1Y/3Y duration buttons that reload the view with `start_date` (REQ-FH-033).
 
 ## Project Layout
 - `spec/` — Requirements register, schema, glossary, trace matrix, ADRs, versioned prompts, archive.

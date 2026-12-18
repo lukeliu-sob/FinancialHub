@@ -73,3 +73,27 @@ entries:
     verified_by: null
     verified_at: null
     notes: "Owner recorded approved_by/approved_at on 2026-12-18; the agent set status to approved, then implemented after code and tests landed (tests/offline/unit/test_asset_class_views.py, INDX test in test_instrument_catalog.py). The existing default_catalog_sources order assertion was extended with INDX and CME because REQ-FH-025/026 add those sources. Verification fields here are left for the owner."
+  - date: "2026-12-18"
+    artifact: "spec/requirements.yaml (REQ-FH-028..REQ-FH-031), docs/architecture/m5-frontend-ux-plan.md"
+    origin: "ai-drafted"
+    summary: "Proposed frontend improvements from the owner request: copy clean-up (REQ-FH-028), shared paginated NewsFeedList with page size 5-10 (REQ-FH-029), Watchlist layout with products first and 5 rotating Focus Items at the bottom (REQ-FH-030), and a readable Pro View price chart with price/time axes, latest marker and hover/keyboard tooltip (REQ-FH-031)."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner recorded approval on 2026-12-18; the agent set status to approved, then implemented: NewsFeedList.vue, utils/pagination.ts, utils/chartScale.ts, WatchlistView/NewsHubView/BeginnerDashboard/ProDashboard changes, plain_summary sentence removed, Vitest added with CI step, tests/offline/unit/test_frontend_copy.py. Open questions were unanswered, so defaults from the approved text were used. REQ-FH-031 fit criterion asks 4-6 date labels for 2 bars, which is impossible; 2-bar charts label both bars (see plan doc section 6). Verification fields here are left for the owner."
+  - date: "2026-12-18"
+    artifact: "spec/requirements.yaml (REQ-FH-032), docs/architecture/m5-frontend-ux-plan.md section 8"
+    origin: "ai-drafted"
+    summary: "Proposed product profile on cards: name plus a deterministic profile line (asset class, exchange, currency, SEC industry for NASDAQ equities) and static descriptions for NDX.INDX, IXIC.INDX and NQ.CME. Source availability checked live (EODHD fundamentals 403, SEC submissions OK, Wikidata 403 without contact)."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Suspended by the owner on 2026-12-18 before approval. The draft was withdrawn from spec/requirements.yaml because the schema only allows deprecating approved entries; REQ-FH-032 is not reused. Design and source check kept in the plan doc section 8. Nothing was implemented."
+  - date: "2026-12-18"
+    artifact: "spec/requirements.yaml (REQ-FH-033), docs/architecture/m5-frontend-ux-plan.md section 4.1"
+    origin: "ai-drafted"
+    summary: "Proposed REQ-FH-033 superseding REQ-FH-031: same readable price chart plus a 1M/3M/6M/1Y/3Y duration selector that reloads the Pro View with start_date; also corrects the date-tick rule for fewer than 4 bars."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner asked to append the duration option to REQ-FH-031; because REQ-FH-031 is approved and implemented, AGENTS.md requires a superseding entry instead of editing it. REQ-FH-032 is withdrawn and not reused, hence 033. Owner approved 2026-12-18; the agent set REQ-FH-031 to deprecated (superseded_by REQ-FH-033), moved its trace rows, and implemented 033 (duration buttons, start_date reload, asset_class on the Pro View, tests in chartScale.test.ts and test_frontend_copy.py). Verification fields here are left for the owner."

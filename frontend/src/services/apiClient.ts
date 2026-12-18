@@ -101,9 +101,12 @@ export async function fetchMarketView(
   symbol: string,
   mode: UIMode,
   apiToken?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { startDate?: string | null } = {}
 ): Promise<MarketViewResponse> {
   const params = new URLSearchParams({ mode });
+  // REQ-FH-033: Pro View duration selector; the route serves bars from start_date to today.
+  if (options.startDate) params.set("start_date", options.startDate);
   const url = `${API_BASE}/api/v1/market/${encodeURIComponent(symbol)}?${params.toString()}`;
   const resp = await fetch(url, { headers: buildHeaders(apiToken, false), signal });
   if (!resp.ok) {

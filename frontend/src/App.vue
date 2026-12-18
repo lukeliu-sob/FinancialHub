@@ -17,6 +17,7 @@ import {
   refreshIntelligence,
   removeWatchlistSymbol,
 } from "./services/apiClient";
+import { durationStartDate, type DurationKey } from "./utils/chartScale";
 import type {
   AnalysisResponse,
   HealthResponse,
@@ -76,6 +77,8 @@ const healthOnline = ref<boolean>(false);
 const newsCount = ref<number | null>(null);
 
 const viewData = ref<MarketViewResponse | null>(null);
+// REQ-FH-033: Pro View chart duration; null = the server's default window for the instrument.
+const proDuration = ref<DurationKey | null>(null);
 const analysisData = ref<AnalysisResponse | null>(null);
 const analysisSymbol = ref<string | null>(null);
 const analysisError = ref<string | null>(null);
@@ -183,12 +186,10 @@ async function loadMarket() {
   analysisError.value = null;
 
   try {
-    const resp = await fetchMarketView(
-      symbol.value,
-      mode.value,
-      apiToken.value,
-      marketController.signal
-    );
+    const startDate = mode.value === "pro" && proDuration.value ? durationStartDate(proDuration.value) : null;
+    const resp = await fetchMarketView(symbol.value, mode.value, apiToken.value, marketController.signal, {
+      startDate,
+    });
     if (reqId !== marketSeq) return;
     viewData.value = resp;
   } catch (err) {
@@ -256,8 +257,15 @@ async function runAnalysis() {
   }
 }
 
+function selectDuration(key: DurationKey) {
+  if (proDuration.value === key) return;
+  proDuration.value = key;
+  void loadMarket(); // exactly one market-view request per duration change
+}
+
 function toggleMode() {
   mode.value = mode.value === "beginner" ? "pro" : "beginner";
+  proDuration.value = null;
   if (activeSection.value === "market") {
     void loadMarket();
   }
@@ -267,6 +275,7 @@ function openSymbol(sym: string) {
   const cleaned = sym.trim().toUpperCase();
   if (!cleaned) return;
   symbol.value = cleaned;
+  proDuration.value = null;
   activeSection.value = "market";
   void loadMarket();
 }
@@ -415,6 +424,8 @@ onMounted(() => {
             <ProDashboard
               v-else
               :view="viewData"
+              :duration="proDuration"
+              @select-duration="selectDuration"
               :is-watched="isCurrentSymbolWatched"
               :refreshing-news="refreshingSymbolNews"
               @toggle-watch="toggleWatchSymbol"

@@ -45,3 +45,14 @@ REQ-FH-027,backend/core/futures.py,tests/offline/unit/test_asset_class_views.py,
 REQ-FH-027,backend/api/view_models.py,tests/offline/unit/test_asset_class_views.py,none
 REQ-FH-027,backend/api/app.py,tests/offline/unit/test_asset_class_views.py,none
 REQ-FH-027,frontend/src/components/BeginnerDashboard.vue,tests/offline/unit/test_asset_class_views.py,none
+REQ-FH-028,frontend/src/components/NewsHubView.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-028,frontend/src/components/WatchlistView.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-028,frontend/src/components/BeginnerDashboard.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-028,backend/api/view_models.py,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-029,frontend/src/components/NewsFeedList.vue,frontend/tests/pagination.test.ts,none
+REQ-FH-029,frontend/src/utils/pagination.ts,frontend/tests/pagination.test.ts,none
+REQ-FH-030,frontend/src/components/WatchlistView.vue,frontend/tests/pagination.test.ts,none
+REQ-FH-030,frontend/src/utils/pagination.ts,frontend/tests/pagination.test.ts,none
+REQ-FH-033,frontend/src/components/ProDashboard.vue,frontend/tests/chartScale.test.ts,none
+REQ-FH-033,frontend/src/utils/chartScale.ts,frontend/tests/chartScale.test.ts,none
+REQ-FH-033,frontend/src/App.vue,tests/offline/unit/test_frontend_copy.py,none

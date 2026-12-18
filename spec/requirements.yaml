@@ -790,3 +790,161 @@ requirements:
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null
+
+  - id: REQ-FH-028
+    type: functional
+    priority: should
+    statement: "The frontend drops explanatory copy that repeats what the page already shows: the hero description paragraphs and duplicate section pills of the News Hub and Watchlist views, the 'Run analysis' help paragraph in the Beginner View, the second sentence of the Beginner View plain_summary ('Showing N plain-language health card(s) and M credibility-tagged news item(s).'), the Focus section meta line (window, threshold, 'no AI used') and the numeric relevance shown per Focus Item, and the plain_summary text on Watchlist cards; the risk disclaimer (REQ-FH-004), Credibility Tier badges (REQ-FH-010), Focus Item matched symbol and matched terms (REQ-FH-024), error, authentication and fail-closed messages stay, and empty states are at most one sentence."
+    fit_criterion:
+      metric: "removed_copy_and_kept_safety_text"
+      threshold: "0 occurrences of each listed removed string in frontend/src and backend/api/view_models.py; disclaimer footer, CredibilityBadge use and matched_terms rendering still present; every empty-state message is one sentence"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#frontend-remove-unnecessary-text"
+      - "docs/architecture/m5-frontend-ux-plan.md#1-copy-clean-up"
+    obligation_ref: []
+    rationale: "The owner finds the pages wordy. The listed texts describe the page itself or internal parameters (window hours, threshold, relevance score) that do not help a user decide anything. Safety and traceability text required by REQ-FH-004, REQ-FH-010 and REQ-FH-024 is explicitly kept."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-004
+      - REQ-FH-010
+      - REQ-FH-024
+    regression_scope:
+      - tests/offline/unit/test_frontend_copy.py
+      - tests/offline/unit/test_view_models.py
+      - tests/offline/unit/test_disclaimer_middleware.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-029
+    type: functional
+    priority: should
+    statement: "Every news list in the frontend (News Hub feed, Beginner View and Pro View related intelligence) is rendered by one shared NewsFeedList component that shows one page of items at a time with previous/next controls and a 'page X of Y' indicator, where the user picks the page size from 5 to 10 items (default 5, remembered in the browser), the page resets to 1 when the item list or a filter changes, and the page clamps to the last page when the list shrinks; paging is done on the already-loaded list without extra API requests."
+    fit_criterion:
+      metric: "news_pagination_correctness"
+      threshold: "pagination unit tests pass for empty list, exact multiples, remainder pages, page size outside 5..10 clamped, and shrinking lists; all three views use NewsFeedList; 0 additional API requests when paging; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/pagination.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#paginated-news-feed"
+      - "docs/architecture/m5-frontend-ux-plan.md#2-news-feed-component"
+    obligation_ref: []
+    rationale: "The News Hub renders the whole loaded list (up to 200 items) as one long page, and the market views repeat the same markup. One component with a small page size makes the feed scannable and removes three copies of the item markup. Paging client-side keeps the REQ-FH-018 rule that GET routes never trigger ingestion and adds no load."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-010
+      - REQ-FH-016
+    regression_scope:
+      - frontend/tests/pagination.test.ts
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-030
+    type: functional
+    priority: should
+    statement: "The Watchlist view shows, from top to bottom, the instrument search, the Watchlist instrument cards, and then the 'You may want to focus on' section as news recommendations; that section shows at most 5 Focus Items at a time from the candidate list returned by GET /api/v1/watchlist/focus, and a Refresh button advances to the next 5 candidates, wrapping to the first candidates after the last, with the button disabled when there are 5 or fewer candidates."
+    fit_criterion:
+      metric: "watchlist_layout_and_focus_rotation"
+      threshold: "rotation unit tests pass for 0, 3, 5, 7 and 10 candidates (window contents and wrap-around); WatchlistView renders the card grid before the focus section; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/pagination.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#watchlist-layout-and-focus-rotation"
+      - "docs/architecture/m5-frontend-ux-plan.md#3-watchlist-layout"
+    obligation_ref: []
+    rationale: "The owner wants the products they follow first and news as a secondary recommendation. Today the focus section sits above the cards and lists all items. Showing 5 with a rotate button keeps the section short. The candidate list is the REQ-FH-024 result, capped at 10 Focus Items, so rotation has at most two windows; a larger candidate pool would need a requirement superseding REQ-FH-024."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-022
+      - REQ-FH-024
+    regression_scope:
+      - frontend/tests/pagination.test.ts
+      - tests/offline/unit/test_focus_ranking.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-031
+    type: functional
+    priority: should
+    statement: "The Pro View 'Adjusted Close Trajectory' chart is a readable price chart: a labeled price axis with 4 to 6 gridlines at rounded values that cover the lowest and highest adjusted close, a labeled time axis with 4 to 6 date labels (UTC dates of loaded bars, always including the first and last bar), a marker and value label on the latest adjusted close, and a tooltip on mouse hover or keyboard focus (left/right arrow keys) showing the date (UTC) and adjusted close of the nearest bar; it is drawn as inline SVG without a chart library, from the bars already in the Pro View response, and keeps a text alternative stating the date range, lowest, highest and latest adjusted close."
+    fit_criterion:
+      metric: "price_chart_axes_and_tooltip"
+      threshold: "scale unit tests pass: price ticks are 4 to 6 rounded values with first tick <= min and last tick >= max (including flat series and one-bar edge cases); date ticks are 4 to 6 indices including first and last bar for 2, 10, 90 and 400 bars; nearest-bar lookup returns the right index at both edges; ProDashboard renders axis labels and the tooltip element; 0 extra API requests; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/chartScale.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#price-chart-axes"
+      - "docs/architecture/m5-frontend-ux-plan.md#4-price-chart"
+    obligation_ref: []
+    rationale: "The owner reports that the chart cannot be read: today it is a single SVG polyline with no price or time reference, only 'Min/Max' text in the header, so a user cannot tell when a move happened or at what price. Axes, a latest-value marker and a hover/focus tooltip fix that without new data. Inline SVG keeps the frontend dependency-free (only Vue today) and testable through pure scale helpers."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: deprecated
+    depends_on:
+      - REQ-FH-010
+    regression_scope:
+      - frontend/tests/chartScale.test.ts
+      - tests/offline/unit/test_view_models.py
+    superseded_by: REQ-FH-033
+    deprecated_reason: "Superseded by REQ-FH-033 (owner request 2026-12-18): same chart plus a 1M/3M/6M/1Y/3Y duration selector, and a corrected date-tick rule for fewer than 4 bars."
+    deprecated_date: "2026-12-18"
+
+  - id: REQ-FH-033
+    type: functional
+    priority: should
+    statement: "The Pro View 'Adjusted Close Trajectory' chart is a readable price chart with a duration selector: buttons 1M, 3M, 6M, 1Y and 3Y (30, 90, 180, 365 and 1,095 calendar days ending today UTC) choose the period shown, the initially selected button matches the server's default window for the instrument (1Y for INDEX and FUTURE, 3M otherwise), and choosing a button reloads the Pro View once through GET /api/v1/market/{symbol} with mode=pro and the matching start_date, so the chart, indicators and recent-bars table all cover the selected period, while the selected button is marked and a request for a period with no bars shows 'No price data for this period.'; the chart has a labeled price axis with 4 to 6 gridlines at rounded values that cover the lowest and highest adjusted close, a labeled time axis with 4 to 6 date labels (UTC dates of loaded bars, always including the first and last bar; every bar is labeled when fewer than 4 are loaded), a marker and value label on the latest adjusted close, and a tooltip on mouse hover or keyboard focus (left/right arrow keys) showing the date (UTC) and adjusted close of the nearest bar; it is drawn as inline SVG without a chart library and keeps a text alternative stating the date range, lowest, highest and latest adjusted close."
+    fit_criterion:
+      metric: "price_chart_axes_tooltip_and_duration"
+      threshold: "scale unit tests pass: price ticks are 4 to 6 rounded values with first tick <= min and last tick >= max (including flat series and one-bar edge cases); date ticks are 4 to 6 indices including first and last bar for 10, 90 and 400 bars and every bar for 1 to 3 bars; nearest-bar lookup returns the right index at both edges; duration unit tests map 1M/3M/6M/1Y/3Y to start dates 30/90/180/365/1,095 days before a fixed UTC date and pick 1Y for INDEX/FUTURE and 3M otherwise; API test: start_date from a duration returns only bars inside that period; ProDashboard renders the five duration buttons, axis labels and the tooltip element; exactly 1 market-view request per duration change; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/chartScale.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#price-chart-axes"
+      - "user-request:2026-12-18#price-chart-duration"
+      - "docs/architecture/m5-frontend-ux-plan.md#4-price-chart"
+    obligation_ref: []
+    rationale: "Supersedes REQ-FH-031 at the owner's request to add a duration selector to the improved chart; REQ-FH-031 is approved and implemented, so its text is not edited. Unchanged from REQ-FH-031: axes, latest marker, tooltip, inline SVG, text alternative. Changed: (1) duration buttons; the market route already accepts start_date and serves bars through Read-Through Persistence, so no new endpoint is needed and a longer period is fetched once and then cached; (2) the date-tick rule for fewer than 4 bars, which REQ-FH-031 could not satisfy (2 bars cannot carry 4 distinct date labels). The whole Pro View follows the selected period so the chart and the indicator cards never disagree."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-010
+      - REQ-FH-005
+      - REQ-FH-027
+    regression_scope:
+      - frontend/tests/chartScale.test.ts
+      - tests/offline/unit/test_frontend_copy.py
+      - tests/offline/unit/test_view_models.py
+      - tests/offline/unit/test_asset_class_views.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null

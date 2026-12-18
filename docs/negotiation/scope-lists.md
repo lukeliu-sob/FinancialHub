@@ -21,6 +21,9 @@
 - Multi-tenant SaaS billing, user registration, or enterprise RBAC (single-owner auth is sufficient for now).
 - High-frequency microsecond tick storage (real-time streaming aggregates to 1-minute/daily bars for persistence).
 
+## Deferred
+- Company / product descriptions on product cards (draft REQ-FH-032, suspended and withdrawn 2026-12-18): no affordable English description source for all markets.
+
 ## Proposed Additions (2026-12-17, pending approval of REQ-FH-019..023)
 - Must Do: complete NASDAQ Instrument Catalog with English search, extensible to HKEX and other exchanges.
 - Must Do: server-persisted Watchlist shared by the UI and the resident worker.

@@ -798,15 +798,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.watchlist-summary {
-  margin: 0;
-  font-size: 0.84rem;
-  color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 
 .watchlist-meta {
   display: flex;
@@ -848,12 +839,107 @@ body {
   text-align: center;
 }
 
-.sparkline {
+/* REQ-FH-033 price chart (supersedes REQ-FH-031) */
+.duration-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.price-chart {
   width: 100%;
-  height: 120px;
+  height: auto;
   background: var(--bg);
   border-radius: 8px;
   border: 1px solid var(--border);
+  outline: none;
+}
+
+.price-chart:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.chart-tick {
+  stroke: var(--border);
+}
+
+.chart-label {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.chart-latest circle {
+  fill: var(--accent);
+}
+
+.chart-latest-label {
+  fill: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-crosshair {
+  stroke: var(--muted);
+  stroke-dasharray: 2 3;
+}
+
+.chart-tooltip circle {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.chart-tooltip rect {
+  fill: var(--surface);
+  stroke: var(--border);
+}
+
+.chart-tooltip text {
+  fill: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* REQ-FH-029 news pager */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.pager-status {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pager-size {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.pager-size .select-input {
+  width: auto;
+  min-width: 4rem;
 }
 
 .table-wrap {
