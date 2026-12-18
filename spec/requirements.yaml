@@ -883,3 +883,33 @@ requirements:
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null
+
+  - id: REQ-FH-031
+    type: functional
+    priority: should
+    statement: "The Pro View 'Adjusted Close Trajectory' chart is a readable price chart: a labeled price axis with 4 to 6 gridlines at rounded values that cover the lowest and highest adjusted close, a labeled time axis with 4 to 6 date labels (UTC dates of loaded bars, always including the first and last bar), a marker and value label on the latest adjusted close, and a tooltip on mouse hover or keyboard focus (left/right arrow keys) showing the date (UTC) and adjusted close of the nearest bar; it is drawn as inline SVG without a chart library, from the bars already in the Pro View response, and keeps a text alternative stating the date range, lowest, highest and latest adjusted close."
+    fit_criterion:
+      metric: "price_chart_axes_and_tooltip"
+      threshold: "scale unit tests pass: price ticks are 4 to 6 rounded values with first tick <= min and last tick >= max (including flat series and one-bar edge cases); date ticks are 4 to 6 indices including first and last bar for 2, 10, 90 and 400 bars; nearest-bar lookup returns the right index at both edges; ProDashboard renders axis labels and the tooltip element; 0 extra API requests; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/chartScale.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#price-chart-axes"
+      - "docs/architecture/m5-frontend-ux-plan.md#4-price-chart"
+    obligation_ref: []
+    rationale: "The owner reports that the chart cannot be read: today it is a single SVG polyline with no price or time reference, only 'Min/Max' text in the header, so a user cannot tell when a move happened or at what price. Axes, a latest-value marker and a hover/focus tooltip fix that without new data. Inline SVG keeps the frontend dependency-free (only Vue today) and testable through pure scale helpers."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: null
+    approved_at: null
+    status: proposed
+    depends_on:
+      - REQ-FH-010
+    regression_scope:
+      - frontend/tests/chartScale.test.ts
+      - tests/offline/unit/test_view_models.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
