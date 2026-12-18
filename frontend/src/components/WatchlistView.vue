@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import CredibilityBadge from "./CredibilityBadge.vue";
 import InstrumentSearch from "./InstrumentSearch.vue";
 import { ApiError, fetchMarketView, fetchWatchlistFocus, refreshIntelligence, safeHref } from "../services/apiClient";
 import type { BeginnerMarketView, WatchlistFocusResponse } from "../types/api";
+import { FOCUS_WINDOW_SIZE, canRotate, nextWindowStart, rotateWindow } from "../utils/pagination";
 
 const props = defineProps<{
   watchlist: string[];
@@ -31,11 +32,22 @@ const focus = ref<WatchlistFocusResponse | null>(null);
 const focusLoading = ref(false);
 const focusError = ref<string | null>(null);
 
+// REQ-FH-030: show 5 Focus Items at a time; Refresh advances to the next 5 and wraps.
+const focusStart = ref(0);
+const focusCandidates = computed(() => focus.value?.items ?? []);
+const visibleFocus = computed(() => rotateWindow(focusCandidates.value, focusStart.value, FOCUS_WINDOW_SIZE));
+const focusCanRotate = computed(() => canRotate(focusCandidates.value.length, FOCUS_WINDOW_SIZE));
+
+function rotateFocus() {
+  focusStart.value = nextWindowStart(focusCandidates.value.length, focusStart.value, FOCUS_WINDOW_SIZE);
+}
+
 async function loadFocus() {
   focusLoading.value = true;
   focusError.value = null;
   try {
     focus.value = await fetchWatchlistFocus(props.apiToken);
+    focusStart.value = 0;
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) emit("auth-required");
     focusError.value = err instanceof Error ? err.message : String(err);
@@ -143,11 +155,7 @@ onMounted(() => {
   <section class="dashboard-section">
     <div class="hero-card">
       <div>
-        <span class="mode-pill">Watchlist</span>
         <h2>Watchlist</h2>
-        <p class="plain-summary">
-          Track the latest prices, health status and related news for the products you follow. Your Watchlist is saved on the server, and the background worker keeps it fresh. Click any card for details.
-        </p>
       </div>
       <div class="hero-actions">
         <button type="button" class="btn-primary" :disabled="refreshingAll || watchlist.length === 0" @click="handleRefreshAll">
@@ -171,44 +179,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <section v-if="watchlist.length" class="panel focus-panel" aria-labelledby="focus-heading">
-      <div class="panel-head">
-        <h3 id="focus-heading">You may want to focus on</h3>
-        <span v-if="focus" class="muted">
-          Last {{ focus.window_hours }} h · relevance ≥ {{ focus.threshold }} · no AI used
-        </span>
-      </div>
-      <p v-if="focusLoading && !focus" class="muted">Ranking recent news against your Watchlist...</p>
-      <p v-else-if="focusError" class="watchlist-error">{{ focusError }}</p>
-      <p v-else-if="focus && focus.items.length === 0" class="muted">
-        No recent news matches your Watchlist closely enough. Try "Refresh all symbols and news".
-      </p>
-      <ol v-else-if="focus" class="intel-list focus-list">
-        <li v-for="entry in focus.items" :key="entry.card.source_id + entry.card.published_at + entry.card.title" class="intel-item">
-          <div class="intel-top">
-            <CredibilityBadge :badge="entry.card.credibility_badge" />
-            <button type="button" class="symbol-tag" @click="emit('open-symbol', entry.symbol)">{{ entry.symbol }}</button>
-            <span v-if="entry.source_count > 1" class="source-pill">Reported by {{ entry.source_count }} sources</span>
-            <span v-else class="source-pill">{{ entry.card.source_id }}</span>
-            <span class="intel-meta">UTC: {{ entry.card.published_at }}</span>
-          </div>
-          <h4>
-            <a v-if="safeHref(entry.card.url)" :href="safeHref(entry.card.url)!" target="_blank" rel="noopener noreferrer">
-              {{ entry.card.title }}
-            </a>
-            <span v-else>{{ entry.card.title }}</span>
-          </h4>
-          <p class="focus-why muted">
-            <template v-if="entry.score >= 1">Tagged with {{ entry.symbol }} by the source.</template>
-            <template v-else>Matched: {{ entry.matched_terms.join(", ") }} (relevance {{ entry.score.toFixed(2) }}).</template>
-          </p>
-        </li>
-      </ol>
-    </section>
-
-    <div v-if="watchlist.length === 0" class="panel muted">
-      Your Watchlist is empty. Search for a product above and click Add.
-    </div>
+    <p v-if="watchlist.length === 0" class="panel muted empty-state">Search for a product above to start your Watchlist.</p>
 
     <div v-else class="watchlist-grid">
       <article
@@ -251,7 +222,6 @@ onMounted(() => {
               {{ entries[sym].view!.price_change_pct! >= 0 ? "+" : "" }}{{ entries[sym].view!.price_change_pct!.toFixed(2) }}%
             </span>
           </div>
-          <p class="watchlist-summary">{{ entries[sym].view!.plain_summary }}</p>
           <div class="watchlist-meta">
             <span>{{ entries[sym].view!.intelligence_feed.length }} related news items</span>
             <button type="button" class="link-btn" @click="emit('open-symbol', sym)">View details →</button>
@@ -259,5 +229,45 @@ onMounted(() => {
         </template>
       </article>
     </div>
+
+    <section v-if="watchlist.length" class="panel focus-panel" aria-labelledby="focus-heading">
+      <div class="panel-head">
+        <h3 id="focus-heading">You may want to focus on</h3>
+        <button
+          type="button"
+          class="btn-secondary btn-sm"
+          :disabled="!focusCanRotate"
+          aria-controls="focus-list"
+          @click="rotateFocus"
+        >
+          Refresh
+        </button>
+      </div>
+      <p v-if="focusLoading && !focus" class="muted">Loading...</p>
+      <p v-else-if="focusError" class="watchlist-error">{{ focusError }}</p>
+      <p v-else-if="focus && focusCandidates.length === 0" class="muted empty-state">No recent news matches your Watchlist.</p>
+      <ol v-else-if="focus" id="focus-list" class="intel-list focus-list" aria-live="polite">
+        <li v-for="entry in visibleFocus" :key="entry.card.source_id + entry.card.published_at + entry.card.title" class="intel-item">
+          <div class="intel-top">
+            <CredibilityBadge :badge="entry.card.credibility_badge" />
+            <button type="button" class="symbol-tag" @click="emit('open-symbol', entry.symbol)">{{ entry.symbol }}</button>
+            <span v-if="entry.source_count > 1" class="source-pill">Reported by {{ entry.source_count }} sources</span>
+            <span v-else class="source-pill">{{ entry.card.source_id }}</span>
+            <span class="intel-meta">UTC: {{ entry.card.published_at }}</span>
+          </div>
+          <h4>
+            <a v-if="safeHref(entry.card.url)" :href="safeHref(entry.card.url)!" target="_blank" rel="noopener noreferrer">
+              {{ entry.card.title }}
+            </a>
+            <span v-else>{{ entry.card.title }}</span>
+          </h4>
+          <p class="focus-why muted">
+            <template v-if="entry.score >= 1">Tagged with {{ entry.symbol }} by the source.</template>
+            <template v-else>Matched: {{ entry.matched_terms.join(", ") }}</template>
+          </p>
+        </li>
+      </ol>
+    </section>
   </section>
 </template>
+

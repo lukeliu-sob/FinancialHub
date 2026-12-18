@@ -127,6 +127,8 @@ class ProMarketView(BaseModel):
 
     mode: Literal["pro"] = UIMode.PRO.value
     symbol: str
+    # REQ-FH-033: lets the chart pick its default duration (1Y for INDEX/FUTURE, 3M otherwise).
+    asset_class: AssetClass | None = None
     latest_price: float | None = None
     bars: list[dict[str, Any]] = Field(default_factory=list)
     indicators: dict[str, Any] = Field(default_factory=dict)
@@ -194,6 +196,7 @@ def build_market_view(
     if mode == UIMode.PRO:
         return ProMarketView(
             symbol=canonical,
+            asset_class=asset_class,
             latest_price=latest_price,
             bars=[b.model_dump(mode="json") for b in ordered_bars],
             indicators={
@@ -305,10 +308,8 @@ def build_market_view(
         change_text = (
             f" ({price_change_pct:+.2f}% vs prior close)" if price_change_pct is not None else ""
         )
-        plain_summary = (
-            f"{canonical} last closed at {latest_price:.2f}{change_text}. "
-            f"Showing {len(health_cards)} plain-language health card(s) and {len(cards)} credibility-tagged news item(s)."
-        )
+        # REQ-FH-028: no "Showing N cards and M news items" sentence; the page shows both already.
+        plain_summary = f"{canonical} last closed at {latest_price:.2f}{change_text}."
     else:
         plain_summary = f"No cached price history yet for {canonical}."
 

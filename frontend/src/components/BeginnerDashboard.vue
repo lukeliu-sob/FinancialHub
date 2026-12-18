@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { safeHref } from "../services/apiClient";
 import type { AnalysisResponse, BeginnerMarketView } from "../types/api";
-import CredibilityBadge from "./CredibilityBadge.vue";
+import NewsFeedList from "./NewsFeedList.vue";
 
 const props = defineProps<{
   view: BeginnerMarketView;
@@ -135,9 +134,6 @@ function formatReason(reason?: string): string {
           <span v-if="analysis.data_timestamp_utc"> · Data UTC: {{ analysis.data_timestamp_utc }}</span>
         </p>
       </div>
-      <p v-else class="muted">
-        Click "Run analysis" for a guarded narrative based on real market data and news. When the local LLM is disabled, the system safely returns deterministic indicator facts.
-      </p>
     </div>
 
     <div class="panel">
@@ -158,30 +154,10 @@ function formatReason(reason?: string): string {
         </div>
       </div>
 
-      <div v-if="view.intelligence_feed.length === 0" class="muted">
-        No cached news linked to {{ view.symbol }} yet. Click "Fetch news for this symbol" to pull it now, or open the News Hub for market-wide intelligence.
-      </div>
-      <ul v-else class="intel-list">
-        <li v-for="(item, idx) in view.intelligence_feed" :key="`${item.source_id}-${idx}`" class="intel-item">
-          <div class="intel-top">
-            <CredibilityBadge :badge="item.credibility_badge" />
-            <span class="source-pill">{{ item.source_id }}</span>
-            <span class="intel-meta">UTC: {{ item.published_at }}</span>
-          </div>
-          <h4>
-            <a
-              v-if="safeHref(item.url)"
-              :href="safeHref(item.url)!"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ item.title }}
-            </a>
-            <span v-else>{{ item.title }}</span>
-          </h4>
-          <p v-if="item.snippet" class="intel-snippet">{{ item.snippet }}</p>
-        </li>
-      </ul>
+      <NewsFeedList
+        :items="view.intelligence_feed"
+        :empty-text="`No news for ${view.symbol} yet; click Fetch news for this symbol.`"
+      />
     </div>
   </section>
 </template>

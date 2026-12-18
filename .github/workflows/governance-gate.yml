@@ -1,5 +1,5 @@
 # Server-side backstop for the local git hooks (which agents can skip with --no-verify).
-# Runs the full governance gate (REQ-FH-011..017) and the frontend type-check/build.
+# Runs the full governance gate (REQ-FH-011..017), the frontend type-check/build and the frontend unit tests.
 name: governance-gate
 
 on:
@@ -67,3 +67,6 @@ jobs:
         run: |
           npm --prefix frontend ci
           npm --prefix frontend run build
+
+      - name: Frontend unit tests (Vitest, REQ-FH-029..031)
+        run: npm --prefix frontend test
