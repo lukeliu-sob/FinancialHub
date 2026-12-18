@@ -6,7 +6,7 @@
 
 - **GitHub Repo**: `https://github.com/lukeliu-sob/FinancialHub` (private). Governance (REQ-FH-014..018) and M3.5 work merged into `main` via PR #1 (`a216080`).
 - **Governance Gate**: `python scripts/gate.py` passing (`REQ-FH-001..022` and `REQ-FH-024` `implemented`, `REQ-FH-023` deprecated, offline tests passing, English-only, documentation-sync and generated-docs checks included).
-- **Active Work**: M4.0-M4.2 implemented and merged into `main` (`637bc8b`); intelligence source fixes merged (`8fce850`); catalog now covers NASDAQ, HKEX, SSE and SZSE (about 15,300 instruments). Focus Item threshold lowered to 0.05 (`REQ-FH-024`, plan section 9). Next: draft M4.3 asset-class requirements.
+- **Active Work**: M4.0-M4.2 implemented and merged into `main` (`637bc8b`); intelligence source fixes merged (`8fce850`); catalog now covers NASDAQ, HKEX, SSE and SZSE (about 15,300 instruments). Focus Item threshold lowered to 0.05 (`REQ-FH-024`, plan section 9). M4.3 (REQ-FH-025..027) implemented on branch `feat/m4.3-asset-classes` (2026-12-18): EODHD INDX indices in the catalog, Nasdaq-100 main continuous futures `NQ.CME` from AKShare (routed by exchange suffix), and INDEX/FUTURE Beginner cards with a CME roll calendar. Run `python -m backend.worker.catalog_sync` once to load INDX and CME. Next: Stage 4.
 - **Zhihu source (2026-12-17)**: `zhihu_open` now calls the Zhihu Open Platform HTTP API directly (Bearer Access Secret + `X-Request-Timestamp`) instead of the CLI, so it also runs in the Linux containers. The old wiring never passed a CLI path and parsed a guessed response shape, so it always failed or returned nothing. Quota guards: hot list at most once per 30 min per process (100/day quota), Zhihu search capped at 2,000 calls per UTC day per process (5,000/day quota).
 - **Intelligence refresh (2026-12-17)**: sources are now fetched concurrently (`asyncio.gather`) and persisted once in collector order, so a refresh takes as long as the slowest source instead of the sum. RSS feeds are requested with a `FinancialHub/0.1 (RSS reader)` User-Agent because CNBC answers 403 to the default `python-httpx` agent.
 
@@ -26,7 +26,7 @@
 | **M4.0** | English-only repository: gate `[lang]` check, translate UI strings and docs | `REQ-FH-019` (`implemented`) | ✅ Done |
 | **M4.1** | Instrument Catalog (NASDAQ, then HKEX, SSE, SZSE), instrument search bar, server-persisted Watchlist (`docs/architecture/m4-instrument-search-and-focus-plan.md`) | `REQ-FH-020`, `REQ-FH-021`, `REQ-FH-022` (`implemented`) | ✅ Done |
 | **M4.2** | "You may want to focus on" Focus Items in the Watchlist view (TF-IDF similarity + SimHash dedup, no LLM) | `REQ-FH-024` (`implemented`, threshold 0.05; supersedes deprecated `REQ-FH-023`) | ✅ Done |
-| **M4.3** | Asset classes: NASDAQ indices, Nasdaq-100 main continuous futures, per-class Beginner cards | not yet drafted | ⬜ Planned |
+| **M4.3** | Asset classes: NASDAQ indices, Nasdaq-100 main continuous futures, per-class Beginner cards (plan section 6) | `REQ-FH-025`, `REQ-FH-026`, `REQ-FH-027` (`implemented`) | ✅ Done (branch `feat/m4.3-asset-classes`) |
 | **Stage 4** | Cloud VPS Docker Compose deployment, attach local/private LLM, run `tests/live/` evaluation suites & log to `docs/architecture/evaluation-logbook.md` | — | ⬜ Pending |
 
 ---

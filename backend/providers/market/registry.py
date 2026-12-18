@@ -3,7 +3,8 @@
 Combines:
 - EODHD (US/HK/CN EOD OHLCV, real-time quote, splits/dividends)
 - SEC EDGAR (US official XBRL fundamentals & filings)
-- AKShare (CN/HK fundamentals, Chinese metadata, CN macro; optional dependency)
+- AKShare (CN/HK fundamentals, Chinese metadata, CN macro; main continuous futures OHLCV
+  for '.CME' symbols, REQ-FH-026; optional dependency)
 - FRED API & World Bank API (macro indicators)
 - Local deterministic technical indicators (backend/core/indicators.py)
 """
@@ -471,3 +472,111 @@ class MarketDataRegistry:
             "annualized_volatility": compute_annualized_volatility(closes),
             "max_drawdown": compute_max_drawdown(closes),
         }
+
+
+# =========================================================================
+# Main continuous futures (REQ-FH-026)
+# =========================================================================
+
+
+def _akshare_foreign_futures_frame(sina_code: str) -> Any:
+    try:
+        import akshare as ak  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise ProviderUnavailableError("akshare package is not installed.") from exc
+    return ak.futures_foreign_hist(symbol=sina_code)
+
+
+def _frame_rows(frame: Any) -> list[dict[str, Any]]:
+    if frame is None:
+        return []
+    if hasattr(frame, "to_dict"):
+        return list(frame.to_dict("records"))
+    return [dict(r) for r in frame]
+
+
+class AKShareFuturesMarketProvider(BaseMarketProvider):
+    """Daily OHLCV for main continuous futures ('<ROOT>.CME') from AKShare's Sina foreign futures feed.
+
+    The series is not back-adjusted, so adjusted_close equals close. The latest row is the
+    unfinished session, so bars dated on or after the current UTC date are dropped and never cached.
+    """
+
+    provider_id = "akshare_futures"
+    SINA_CODES: dict[str, str] = {"NQ": "NQ"}
+
+    def __init__(
+        self,
+        *,
+        fetch_frame: Callable[[str], Any] | None = None,
+        today_utc: Callable[[], date] | None = None,
+    ) -> None:
+        self._fetch_frame = fetch_frame or _akshare_foreign_futures_frame
+        self._today_utc = today_utc or (lambda: datetime.now(timezone.utc).date())
+
+    async def fetch_ohlcv(self, symbol: str, start_date: date, end_date: date) -> list[OHLCVBar]:
+        canonical = CanonicalSymbol.normalize(symbol)
+        sina_code = self.SINA_CODES.get(canonical.code) if canonical.exchange == "CME" else None
+        if sina_code is None:
+            raise ProviderUnavailableError(f"No continuous futures source for {canonical}.")
+        try:
+            frame = await asyncio.to_thread(self._fetch_frame, sina_code)
+        except ProviderUnavailableError:
+            raise
+        except Exception as exc:  # network / upstream format errors
+            raise ProviderUnavailableError(f"AKShare futures history failed: {type(exc).__name__}") from exc
+
+        today = self._today_utc()
+        bars: list[OHLCVBar] = []
+        for row in _frame_rows(frame):
+            try:
+                bar_day = date.fromisoformat(str(row["date"])[:10])
+                if bar_day >= today or bar_day < start_date or bar_day > end_date:
+                    continue
+                close = float(row["close"])
+                bars.append(
+                    OHLCVBar(
+                        symbol=str(canonical),
+                        bar_timestamp=datetime(bar_day.year, bar_day.month, bar_day.day, tzinfo=timezone.utc),
+                        open=float(row["open"]),
+                        high=float(row["high"]),
+                        low=float(row["low"]),
+                        close=close,
+                        adjusted_close=close,
+                        volume=int(float(row.get("volume") or 0)),
+                        source=self.provider_id,
+                    )
+                )
+            except (KeyError, ValueError, TypeError):
+                continue
+        return bars
+
+
+class ExchangeRoutingMarketProvider(BaseMarketProvider):
+    """Sends each Canonical Symbol to the provider registered for its exchange suffix, else the default."""
+
+    provider_id = "exchange_routing"
+
+    def __init__(self, default: BaseMarketProvider, routes: dict[str, BaseMarketProvider]) -> None:
+        self.default = default
+        self.routes = {k.upper(): v for k, v in routes.items()}
+
+    def provider_for(self, symbol: str) -> BaseMarketProvider:
+        return self.routes.get(CanonicalSymbol.normalize(symbol).exchange, self.default)
+
+    async def fetch_ohlcv(self, symbol: str, start_date: date, end_date: date) -> list[OHLCVBar]:
+        return await self.provider_for(symbol).fetch_ohlcv(symbol, start_date, end_date)
+
+    async def fetch_quote(self, symbol: str) -> QuoteSnapshot | None:
+        return await self.provider_for(symbol).fetch_quote(symbol)
+
+    async def fetch_corporate_actions(self, symbol: str, start_date: date) -> list[CorporateAction]:
+        return await self.provider_for(symbol).fetch_corporate_actions(symbol, start_date)
+
+
+def build_default_market_provider(eodhd_api_key: str) -> ExchangeRoutingMarketProvider:
+    """EODHD for every exchange except CME continuous futures, which go to AKShare (REQ-FH-026)."""
+    return ExchangeRoutingMarketProvider(
+        EODHDMarketProvider(api_key=eodhd_api_key),
+        {"CME": AKShareFuturesMarketProvider()},
+    )

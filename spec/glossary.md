@@ -21,4 +21,6 @@ One meaning per term. Requirements in `spec/requirements.yaml` and code identifi
 | Instrument Catalog | Local table of listed instruments (Canonical Symbol, Asset Class, listing exchange, English name, currency, active flag, UTC last_synced_at) used for search and watchlist validation. | `InstrumentCatalog` |
 | Asset Class | Kind of instrument: `EQUITY`, `ETF`, `FUND`, `INDEX`, `COMMODITY`, `FUTURE`, `FX`, `OTHER`. | `AssetClass` |
 | Watchlist | Server-persisted list of Canonical Symbols the owner follows; the worker refreshes it together with `WORKER_WATCHLIST`. | `Watchlist` |
+| Continuous Futures Contract | Daily price series that always follows the front futures contract of one product (e.g. Nasdaq-100 futures, `NQ.CME`) instead of one fixed expiry; not back-adjusted across rolls. | `AssetClass.FUTURE`, `CONTINUOUS_FUTURES` |
+| Roll Date | Day the front quarterly contract of an equity index future is replaced by the next one: 8 calendar days before the third Friday of the contract month. | `roll_date`, `front_quarterly_contract` |
 | Focus Item | Intelligence Item (or near-duplicate cluster) whose deterministic relevance score to a Watchlist instrument passes the threshold; shown under "You may want to focus on". | `FocusItem` |

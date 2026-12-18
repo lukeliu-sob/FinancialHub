@@ -1,4 +1,5 @@
-"""One-shot Instrument Catalog sync for NASDAQ, HKEX, SSE and SZSE (REQ-FH-020).
+"""One-shot Instrument Catalog sync for NASDAQ, HKEX, SSE, SZSE, INDX and CME continuous futures
+(REQ-FH-020, REQ-FH-025, REQ-FH-026).
 
 Run with `python -m backend.worker.catalog_sync`.
 
@@ -28,6 +29,10 @@ async def _main() -> int:
     db = DatabaseManager(settings.database_url)
     await db.init_db()
     failures = 0
+    if not settings.eodhd_api_key:
+        # Only the static CME list can sync without a key; report the missing EODHD sources as a failure.
+        failures += 1
+        logger.error("EODHD_API_KEY is not configured; EODHD catalog sources are skipped.")
     try:
         catalog = InstrumentCatalog(db)
         for source in default_catalog_sources(settings.eodhd_api_key):
