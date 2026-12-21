@@ -2,6 +2,7 @@
 // Shared paginated news list (REQ-FH-029). Pages the items it is given; never calls the API.
 import { computed, ref, watch } from "vue";
 import { safeHref } from "../services/apiClient";
+import { sourceDisplayName } from "../utils/newsSources";
 import type { IntelligenceCard } from "../types/api";
 import {
   PAGE_SIZE_DEFAULT,
@@ -80,7 +81,7 @@ function go(delta: number) {
         >
           <div class="intel-top">
             <CredibilityBadge :badge="item.credibility_badge" />
-            <span class="source-pill">{{ item.source_id }}</span>
+            <span class="source-pill" :title="item.source_id">{{ sourceDisplayName(item.source_id) }}</span>
             <span class="intel-meta">UTC: {{ item.published_at }}</span>
           </div>
           <h4>

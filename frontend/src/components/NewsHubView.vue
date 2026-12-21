@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ApiError, fetchIntelligence, refreshIntelligence } from "../services/apiClient";
 import type {
   CredibilityTier,
@@ -13,6 +13,10 @@ import {
   SOURCE_MODE_OPTIONS,
   loadSourceFilter,
   saveSourceFilter,
+  sortSourcesByName,
+  sourceDisplayName,
+  sourceFilterSummary,
+  sourceMatchesKeyword,
   sourceQuery,
   tierShortLabel,
   toggleSource,
@@ -61,7 +65,7 @@ const filteredItems = computed(() => {
     (item) =>
       item.title.toLowerCase().includes(q) ||
       item.snippet.toLowerCase().includes(q) ||
-      item.source_id.toLowerCase().includes(q) ||
+      sourceMatchesKeyword(item.source_id, q) ||
       item.related_symbols.some((sym) => sym.toLowerCase().includes(q))
   );
 });
@@ -76,8 +80,31 @@ const tierCounts = computed(() => ({
 const sourceOptions = computed(() => {
   const tiers: Record<string, string> = { ...sourceFilter.value.knownSources, ...(listData.value?.source_tiers ?? {}) };
   const ids = new Set<string>([...(listData.value?.available_sources ?? Object.keys(tiers)), ...sourceFilter.value.selected]);
-  return [...ids].sort().map((id) => ({ id, tier: tierShortLabel(tiers[id]) }));
+  return sortSourcesByName(ids).map((id) => ({ id, name: sourceDisplayName(id), tier: tierShortLabel(tiers[id]) }));
 });
+
+// REQ-FH-041: the Sources control is one dropdown; Escape or a click outside closes it.
+const sourceMenuOpen = ref(false);
+const sourceMenuRef = ref<HTMLElement | null>(null);
+const sourceSummary = computed(() => sourceFilterSummary(sourceFilter.value));
+
+function toggleSourceMenu() {
+  sourceMenuOpen.value = !sourceMenuOpen.value;
+}
+
+function onDocumentPointerDown(event: PointerEvent) {
+  if (!sourceMenuOpen.value) return;
+  const root = sourceMenuRef.value;
+  if (root && event.target instanceof Node && !root.contains(event.target)) {
+    sourceMenuOpen.value = false;
+  }
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape" && sourceMenuOpen.value) {
+    sourceMenuOpen.value = false;
+  }
+}
 
 function updateSourceFilter(next: SourceFilter) {
   sourceFilter.value = next;
@@ -171,7 +198,14 @@ watch(
 );
 
 onMounted(() => {
+  document.addEventListener("pointerdown", onDocumentPointerDown);
+  document.addEventListener("keydown", onDocumentKeydown);
   void loadNews();
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", onDocumentPointerDown);
+  document.removeEventListener("keydown", onDocumentKeydown);
 });
 </script>
 
@@ -244,37 +278,47 @@ onMounted(() => {
           placeholder="Search titles, summaries or symbols..."
           aria-label="Keyword search"
         />
+        <div ref="sourceMenuRef" class="source-dropdown">
+          <button
+            type="button"
+            class="btn-secondary source-dropdown-toggle"
+            aria-haspopup="true"
+            :aria-expanded="sourceMenuOpen"
+            aria-controls="source-dropdown-panel"
+            @click="toggleSourceMenu"
+          >
+            Sources: {{ sourceSummary }} <span aria-hidden="true">▾</span>
+          </button>
+          <div v-if="sourceMenuOpen" id="source-dropdown-panel" class="source-dropdown-panel" role="group" aria-label="Source filter">
+            <div class="source-modes" role="group" aria-label="Source filter mode">
+              <button
+                v-for="opt in SOURCE_MODE_OPTIONS"
+                :key="opt.value"
+                type="button"
+                class="chip"
+                :class="{ active: sourceFilter.mode === opt.value }"
+                :aria-pressed="sourceFilter.mode === opt.value"
+                @click="setSourceMode(opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
+            <div v-if="sourceFilter.mode !== 'all'" class="source-checks">
+              <label v-for="src in sourceOptions" :key="src.id" class="source-check" :title="src.id">
+                <input
+                  type="checkbox"
+                  :checked="sourceFilter.selected.includes(src.id)"
+                  :disabled="!sourceFilter.selected.includes(src.id) && sourceFilter.selected.length >= MAX_SOURCE_FILTER_VALUES"
+                  @change="handleSourceToggle(src.id)"
+                />
+                <span>{{ src.name }}</span>
+                <span v-if="src.tier" class="source-tier">{{ src.tier }}</span>
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
-
-    <fieldset class="panel source-filter">
-      <legend class="source-filter-legend">Sources</legend>
-      <div class="source-modes" role="group" aria-label="Source filter mode">
-        <button
-          v-for="opt in SOURCE_MODE_OPTIONS"
-          :key="opt.value"
-          type="button"
-          class="chip"
-          :class="{ active: sourceFilter.mode === opt.value }"
-          :aria-pressed="sourceFilter.mode === opt.value"
-          @click="setSourceMode(opt.value)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
-      <div v-if="sourceFilter.mode !== 'all'" class="source-checks">
-        <label v-for="src in sourceOptions" :key="src.id" class="source-check">
-          <input
-            type="checkbox"
-            :checked="sourceFilter.selected.includes(src.id)"
-            :disabled="!sourceFilter.selected.includes(src.id) && sourceFilter.selected.length >= MAX_SOURCE_FILTER_VALUES"
-            @change="handleSourceToggle(src.id)"
-          />
-          <span>{{ src.id }}</span>
-          <span v-if="src.tier" class="source-tier">{{ src.tier }}</span>
-        </label>
-      </div>
-    </fieldset>
 
     <div class="panel">
       <div class="panel-header">

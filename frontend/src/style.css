@@ -1228,16 +1228,37 @@ body {
 }
 
 /* REQ-FH-038: News Hub source include/exclude control */
-.source-filter {
-  border: 1px solid var(--border);
+/* REQ-FH-041: Sources dropdown */
+.source-dropdown {
+  position: relative;
+}
+
+.source-dropdown-toggle {
+  white-space: nowrap;
+}
+
+.source-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 20;
+  min-width: 18rem;
+  max-width: min(32rem, 90vw);
+  max-height: 24rem;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  padding: 0.75rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
-.source-filter-legend {
-  font-weight: 600;
-  padding: 0 0.25rem;
+.source-dropdown-panel .source-checks {
+  flex-direction: column;
+  flex-wrap: nowrap;
 }
 
 .source-modes {

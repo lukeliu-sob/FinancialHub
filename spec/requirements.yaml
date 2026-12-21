@@ -1170,3 +1170,32 @@ requirements:
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null
+  - id: REQ-FH-041
+    type: functional
+    priority: should
+    statement: "The News Hub Sources control from REQ-FH-038 is a single dropdown button whose label summarises the current choice (All sources, Only N selected, All except N) and which opens a panel holding the three mode options and, outside All sources mode, one checkbox per source with its Credibility Tier; the panel closes on Escape or a click outside it, and mode, checkbox, request and localStorage behaviour stay exactly as REQ-FH-038 defines. Wherever the frontend shows a source (Sources panel checkboxes and the source pill of every news item), it shows a human-readable display name from one frontend mapping keyed by source_id (for example cnbc_markets_rss as CNBC), falls back to the raw source_id for an unmapped source, sorts the checkboxes by display name, and lets the News Hub keyword search match the display name as well as the source_id; API parameters, stored selections and localStorage keep using source_id."
+    fit_criterion:
+      metric: "news_source_dropdown_and_display_names"
+      threshold: "unit tests: every source_id registered in backend/providers/news has a display name; an unknown ID returns itself; dropdown label text for each mode and selection count; checkbox order follows display names; sourceQuery output unchanged for the same filter; static check that NewsHubView renders the Sources control as one dropdown and NewsFeedList renders the display name instead of item.source_id; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/newsSources.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-21#news-source-dropdown-and-names"
+    obligation_ref: []
+    rationale: "Owner request: the always-open Sources fieldset with chips and a checkbox row takes too much room, and labels such as cnbc_markets_rss are code identifiers, not names a reader recognises. Extends REQ-FH-038 (whose statement does not fix the layout or labels) rather than superseding it. Keeping the mapping in the frontend needs no API change; source_id stays the only identifier on the wire and in storage, so saved selections keep working."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-21"
+    status: implemented
+    depends_on:
+      - REQ-FH-038
+      - REQ-FH-029
+    regression_scope:
+      - frontend/tests/newsSources.test.ts
+      - tests/offline/unit/test_frontend_copy.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null

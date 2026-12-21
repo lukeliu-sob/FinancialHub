@@ -261,3 +261,41 @@ def test_news_hub_source_control_replaces_single_source_dropdown() -> None:
     assert "NO_SOURCE_SELECTED_TEXT" in hub
     assert 'params.append("exclude_source_id", id)' in client
     assert 'params.append("source_id", id)' in client
+
+
+def test_req_fh_041_source_display_names_cover_backend_sources() -> None:
+    """REQ-FH-041: every backend source_id has a display name in the frontend mapping."""
+    from backend.providers.news.pipeline import WAVE2_RSS_FEEDS
+
+    news_dir = ROOT / "backend" / "providers" / "news"
+    backend_ids = {feed[0] for feed in WAVE2_RSS_FEEDS}
+    for path in news_dir.glob("*.py"):
+        backend_ids.update(re.findall(r'source_id\s*=\s*"([a-z0-9_]+)"', path.read_text(encoding="utf-8")))
+    assert {"fed_press_rss", "cnbc_markets_rss", "sina_7x24", "hacker_news", "eodhd_news", "zhihu_open"} <= backend_ids
+    assert len(backend_ids) >= 13
+
+    helpers = _read("utils/newsSources.ts")
+    block = helpers.split("SOURCE_DISPLAY_NAMES", 1)[1].split("};", 1)[0]
+    mapped = dict(re.findall(r'^\s*([a-z0-9_]+):\s*"([^"]+)"', block, flags=re.MULTILINE))
+    missing = sorted(backend_ids - set(mapped))
+    assert missing == [], f"source IDs without a display name: {missing}"
+    assert mapped["cnbc_markets_rss"] == "CNBC"
+
+
+def test_req_fh_041_sources_dropdown_and_display_name_labels() -> None:
+    """REQ-FH-041: one Sources dropdown; source pills show display names, not raw IDs."""
+    hub = _read("components/NewsHubView.vue")
+    feed = _read("components/NewsFeedList.vue")
+    watchlist = _read("components/WatchlistView.vue")
+
+    assert 'class="panel source-filter"' not in hub and "<fieldset" not in hub
+    assert hub.count('class="source-dropdown"') == 1
+    assert ':aria-expanded="sourceMenuOpen"' in hub and "sourceFilterSummary(" in hub
+    assert '"Escape"' in hub and '"pointerdown"' in hub
+    assert "{{ src.name }}" in hub and "{{ src.id }}" not in hub
+    assert "sourceMatchesKeyword(item.source_id, q)" in hub
+
+    assert "{{ item.source_id }}" not in feed
+    assert "sourceDisplayName(item.source_id)" in feed
+    assert "{{ entry.card.source_id }}" not in watchlist
+    assert "sourceDisplayName(entry.card.source_id)" in watchlist

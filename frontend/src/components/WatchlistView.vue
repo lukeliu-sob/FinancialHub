@@ -5,6 +5,7 @@ import InstrumentSearch from "./InstrumentSearch.vue";
 import { ApiError, fetchMarketView, fetchWatchlistFocus, refreshIntelligence, safeHref } from "../services/apiClient";
 import type { BeginnerMarketView, WatchlistFocusResponse } from "../types/api";
 import { FOCUS_WINDOW_SIZE, canRotate, nextWindowStart, rotateWindow } from "../utils/pagination";
+import { sourceDisplayName } from "../utils/newsSources";
 
 const props = defineProps<{
   watchlist: string[];
@@ -252,7 +253,7 @@ onMounted(() => {
             <CredibilityBadge :badge="entry.card.credibility_badge" />
             <button type="button" class="symbol-tag" @click="emit('open-symbol', entry.symbol)">{{ entry.symbol }}</button>
             <span v-if="entry.source_count > 1" class="source-pill">Reported by {{ entry.source_count }} sources</span>
-            <span v-else class="source-pill">{{ entry.card.source_id }}</span>
+            <span v-else class="source-pill" :title="entry.card.source_id">{{ sourceDisplayName(entry.card.source_id) }}</span>
             <span class="intel-meta">UTC: {{ entry.card.published_at }}</span>
           </div>
           <h4>

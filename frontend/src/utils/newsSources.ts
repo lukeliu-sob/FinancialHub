@@ -28,6 +28,52 @@ export const SOURCE_MODE_OPTIONS: { value: SourceMode; label: string }[] = [
 
 export const NO_SOURCE_SELECTED_TEXT = "Select at least one source to show news.";
 
+/**
+ * REQ-FH-041: reader-facing source names, keyed by source_id. The API, query
+ * parameters and localStorage keep using source_id; only the UI shows these names.
+ */
+export const SOURCE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  fed_press_rss: "Federal Reserve",
+  ecb_press_rss: "ECB",
+  bis_press_rss: "BIS",
+  cnbc_markets_rss: "CNBC",
+  marketwatch_top_rss: "MarketWatch",
+  wsj_markets_rss: "WSJ",
+  ft_markets_rss: "Financial Times",
+  investinglive_rss: "InvestingLive",
+  scmp_business_rss: "SCMP",
+  eodhd_news: "EODHD News",
+  sina_7x24: "Sina Finance 7x24",
+  hacker_news: "Hacker News",
+  zhihu_open: "Zhihu",
+};
+
+/** Display name for a source, or the raw source_id when it is not mapped. */
+export function sourceDisplayName(id: string): string {
+  return Object.prototype.hasOwnProperty.call(SOURCE_DISPLAY_NAMES, id) ? SOURCE_DISPLAY_NAMES[id] : id;
+}
+
+/** Sort source IDs by display name (case-insensitive), then by ID for ties. */
+export function sortSourcesByName(ids: Iterable<string>): string[] {
+  return [...ids].sort((a, b) => {
+    const byName = sourceDisplayName(a).localeCompare(sourceDisplayName(b), "en", { sensitivity: "base" });
+    return byName !== 0 ? byName : a.localeCompare(b);
+  });
+}
+
+/** True when a lower-cased keyword matches the source's ID or display name. */
+export function sourceMatchesKeyword(id: string, lowerKeyword: string): boolean {
+  return id.toLowerCase().includes(lowerKeyword) || sourceDisplayName(id).toLowerCase().includes(lowerKeyword);
+}
+
+/** Label of the Sources dropdown button for the current choice. */
+export function sourceFilterSummary(filter: Pick<SourceFilter, "mode" | "selected">): string {
+  const n = Math.min(filter.selected.length, MAX_SOURCE_FILTER_VALUES);
+  if (filter.mode === "include") return `Only ${n} selected`;
+  if (filter.mode === "exclude") return `All except ${n}`;
+  return "All sources";
+}
+
 const TIERS: readonly string[] = ["T1_OFFICIAL", "T2_MEDIA", "T3_SOCIAL"];
 
 export function defaultSourceFilter(): SourceFilter {
