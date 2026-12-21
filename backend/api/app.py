@@ -17,7 +17,7 @@ import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, AsyncIterator, Literal
+from typing import Any, AsyncIterator, Literal, Sequence
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -60,7 +60,12 @@ from backend.providers.base import ProviderUnavailableError
 from backend.providers.market.registry import build_default_market_provider
 from backend.providers.news.pipeline import IntelligencePipeline, build_default_pipeline
 from backend.quant.exporter import QuantExporter
-from backend.storage.database import DatabaseManager, IntelligenceItemORM
+from backend.storage.database import (
+    ArticleTextStatus,
+    DatabaseManager,
+    IntelligenceArticleTextORM,
+    IntelligenceItemORM,
+)
 from backend.storage.instrument_catalog import (
     SEARCH_MAX_OFFSET,
     SEARCH_MAX_RESULTS,
@@ -80,6 +85,8 @@ class AnalysisRequest(BaseModel):
 # REQ-FH-018: on-demand ingestion budget per client, enforced independent of AUTH_ENABLED.
 REFRESH_MAX_REQUESTS = 6
 REFRESH_WINDOW_SECONDS = 60.0
+# REQ-FH-037: cap on repeated source_id / exclude_source_id values.
+MAX_SOURCE_FILTER_VALUES = 20
 
 
 class IntelligenceRefreshRequest(BaseModel):
@@ -102,23 +109,40 @@ async def _load_recent_intelligence(
     symbol: str | None = None,
     tier: CredibilityTier | None = None,
     source_id: str | None = None,
+    source_ids: Sequence[str] | None = None,
+    exclude_source_ids: Sequence[str] | None = None,
     since: datetime | None = None,
     limit: int = 20,
+    include_full_text: bool = False,
 ) -> list[IntelligenceItem]:
     canonical_filter = str(CanonicalSymbol.normalize(symbol)) if symbol else None
-    source_filter = source_id.strip() if source_id and source_id.strip() else None
+    include = _clean_ids(([source_id] if source_id else []) + list(source_ids or []))
+    exclude = _clean_ids(exclude_source_ids or [])
+    full_texts: dict[str, str] = {}
     async with db.session_factory() as session:
         stmt = select(IntelligenceItemORM).order_by(IntelligenceItemORM.published_at.desc())
         if tier is not None:
             stmt = stmt.where(IntelligenceItemORM.credibility_tier == tier.value)
-        if source_filter is not None:
-            stmt = stmt.where(IntelligenceItemORM.source_id == source_filter)
+        # REQ-FH-037: include list, then exclude list; the limit applies after both.
+        if include:
+            stmt = stmt.where(IntelligenceItemORM.source_id.in_(include))
+        if exclude:
+            stmt = stmt.where(IntelligenceItemORM.source_id.not_in(exclude))
         if since is not None:
             stmt = stmt.where(IntelligenceItemORM.published_at >= since)
         if canonical_filter is not None:
             stmt = stmt.where(IntelligenceItemORM.related_symbols_json.contains(f'"{canonical_filter}"'))
         stmt = stmt.limit(limit * 3)
         rows = (await session.execute(stmt)).scalars().all()
+        if include_full_text and rows:
+            # REQ-FH-040: attach fetched article text for prompt construction only.
+            text_stmt = select(
+                IntelligenceArticleTextORM.content_hash, IntelligenceArticleTextORM.full_text
+            ).where(
+                IntelligenceArticleTextORM.content_hash.in_([r.content_hash for r in rows]),
+                IntelligenceArticleTextORM.full_text_status == ArticleTextStatus.OK.value,
+            )
+            full_texts = {h: t for h, t in (await session.execute(text_stmt)).all() if t}
 
     items: list[IntelligenceItem] = []
     for row in rows:
@@ -142,6 +166,7 @@ async def _load_recent_intelligence(
                     related_symbols=related,
                     category=row.category,
                     sentiment_score=row.sentiment_score,
+                    full_text=full_texts.get(row.content_hash),
                 )
             )
         except Exception as exc:
@@ -152,11 +177,15 @@ async def _load_recent_intelligence(
     return items
 
 
+def _clean_ids(values: Sequence[str]) -> list[str]:
+    return list(dict.fromkeys(v.strip() for v in values if v and v.strip()))
+
+
 async def _load_intelligence_facets(
     db: DatabaseManager,
     *,
     symbol: str | None = None,
-) -> tuple[dict[str, int], list[str]]:
+) -> tuple[dict[str, int], list[str], dict[str, str]]:
     canonical_filter = str(CanonicalSymbol.normalize(symbol)) if symbol else None
     tier_counts: dict[str, int] = {
         CredibilityTier.T1_OFFICIAL.value: 0,
@@ -168,7 +197,11 @@ async def _load_intelligence_facets(
             IntelligenceItemORM.credibility_tier,
             func.count(IntelligenceItemORM.id),
         ).group_by(IntelligenceItemORM.credibility_tier)
-        src_stmt = select(IntelligenceItemORM.source_id).distinct().order_by(IntelligenceItemORM.source_id.asc())
+        src_stmt = (
+            select(IntelligenceItemORM.source_id, IntelligenceItemORM.credibility_tier)
+            .distinct()
+            .order_by(IntelligenceItemORM.source_id.asc())
+        )
         if canonical_filter is not None:
             like_pattern = f'"{canonical_filter}"'
             tier_stmt = tier_stmt.where(IntelligenceItemORM.related_symbols_json.contains(like_pattern))
@@ -177,8 +210,11 @@ async def _load_intelligence_facets(
         for tier_val, cnt in (await session.execute(tier_stmt)).all():
             if tier_val in tier_counts:
                 tier_counts[tier_val] = int(cnt)
-        sources = [str(s) for s in (await session.execute(src_stmt)).scalars().all() if s]
-    return tier_counts, sources
+        source_tiers: dict[str, str] = {}
+        for src, tier_val in (await session.execute(src_stmt)).all():
+            if src and str(src) not in source_tiers:
+                source_tiers[str(src)] = str(tier_val)
+    return tier_counts, list(source_tiers), source_tiers
 
 
 def create_app(
@@ -301,7 +337,8 @@ def create_app(
     async def get_intelligence(
         symbol: str | None = Query(default=None),
         tier: CredibilityTier | None = Query(default=None),
-        source_id: str | None = Query(default=None),
+        source_id: list[str] | None = Query(default=None),
+        exclude_source_id: list[str] | None = Query(default=None),
         limit: int = Query(default=50, ge=1, le=200),
     ) -> dict[str, Any]:
         try:
@@ -309,20 +346,29 @@ def create_app(
                 CanonicalSymbol.normalize(symbol)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        # REQ-FH-037: repeatable include and exclude lists, at most 20 values each.
+        for name, values in (("source_id", source_id), ("exclude_source_id", exclude_source_id)):
+            if values and len(values) > MAX_SOURCE_FILTER_VALUES:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{name} accepts at most {MAX_SOURCE_FILTER_VALUES} values.",
+                )
 
         items = await _load_recent_intelligence(
             db_mgr,
             symbol=symbol,
             tier=tier,
-            source_id=source_id,
+            source_ids=source_id,
+            exclude_source_ids=exclude_source_id,
             limit=limit,
         )
-        tier_counts, available_sources = await _load_intelligence_facets(db_mgr, symbol=symbol)
+        tier_counts, available_sources, source_tiers = await _load_intelligence_facets(db_mgr, symbol=symbol)
         return {
             "count": len(items),
             "total_cached": sum(tier_counts.values()),
             "tier_counts": tier_counts,
             "available_sources": available_sources,
+            "source_tiers": source_tiers,
             "items": [to_intelligence_card(item).model_dump(mode="json") for item in items],
             "data_timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
@@ -486,7 +532,9 @@ def create_app(
             "sma20": next((v for v in reversed(sma20) if v is not None), None),
             "rsi14": next((v for v in reversed(rsi14) if v is not None), None),
         }
-        items = await _load_recent_intelligence(db_mgr, symbol=canonical, limit=req.limit_intelligence)
+        items = await _load_recent_intelligence(
+            db_mgr, symbol=canonical, limit=req.limit_intelligence, include_full_text=True
+        )
         result = await gateway.analyze_with_guardrails(
             req.prompt_task,
             grounded_facts=grounded_facts,

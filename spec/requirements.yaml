@@ -1013,3 +1013,160 @@ requirements:
     superseded_by: null
     deprecated_reason: null
     deprecated_date: null
+
+  - id: REQ-FH-036
+    type: functional
+    priority: should
+    statement: "The quick-pick bar in the Markets view lists only Canonical Symbols on the persisted Watchlist, in Watchlist order: while the first GET /api/v1/watchlist request of the page load is pending it shows no symbol chips, and when the Watchlist is empty or failed to load it shows one sentence pointing to the search box instead of hard-coded symbols."
+    fit_criterion:
+      metric: "quick_pick_symbols_match_watchlist"
+      threshold: "unit tests of the quick-pick helper: 0 chips before the Watchlist has loaded, 0 chips plus the hint sentence for an empty or failed Watchlist, chips equal to the Watchlist in order otherwise; no hard-coded symbol list remains in frontend/src/App.vue; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/quickPicks.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#news-hub-sources-and-quick-picks"
+      - "docs/architecture/m7-news-hub-plan.md#2-quick-picks"
+    obligation_ref: []
+    rationale: "frontend/src/App.vue renders `watchlist.length ? watchlist : QUICK_PICKS`. The Watchlist is loaded from the server after mount, so on every page load AAPL.US, 0700.HK and 600519.SHG flash in the bar before the real Watchlist arrives, and they stay there permanently when the Watchlist is empty, which looks like products the user added. No requirement asks for default symbols."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-022
+      - REQ-FH-010
+    regression_scope:
+      - frontend/tests/quickPicks.test.ts
+      - tests/offline/unit/test_frontend_copy.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-037
+    type: functional
+    priority: should
+    statement: "GET /api/v1/intelligence accepts the source_id query parameter repeated up to 20 times as an include list and a new exclude_source_id parameter repeated up to 20 times as an exclude list; an Intelligence Item is returned only when its source_id is in the include list (when one is given) and not in the exclude list, a single source_id behaves exactly as before, unknown source IDs match nothing instead of failing, more than 20 values for either parameter returns HTTP 422, limit applies after filtering, and available_sources and per-tier counts are unaffected by either source parameter."
+    fit_criterion:
+      metric: "intelligence_source_include_exclude_contract"
+      threshold: "fixture with 4 sources: include {a,b} returns only a and b; exclude {a} returns every source but a; include {a,b} with exclude {b} returns only a; single source_id result equals the REQ-FH-016 result; unknown ID returns 0 items with HTTP 200; 21 values returns 422; available_sources and tier counts identical with and without source parameters"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_intelligence_api.py
+    source:
+      - "user-request:2026-12-18#news-hub-sources-and-quick-picks"
+      - "docs/architecture/m7-news-hub-plan.md#3-source-include-and-exclude"
+    obligation_ref: []
+    rationale: "Extends REQ-FH-016 (which stays valid: one source_id keeps its meaning) rather than superseding it. The News Hub can only show all sources or exactly one, so a user who wants to hide one noisy source (for example the social T3 sources) or compare two wires cannot. Excluding is needed in addition to including because new sources are added over time and an exclude list keeps them visible by default."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-016
+      - REQ-FH-007
+    regression_scope:
+      - tests/offline/unit/test_intelligence_api.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-038
+    type: functional
+    priority: should
+    statement: "The News Hub replaces its single-source dropdown with a Sources control offering three modes, All sources, Only selected and All except selected, and one checkbox per entry of available_sources showing its Credibility Tier; Only selected sends the checked IDs as source_id and All except selected sends them as exclude_source_id, an Only selected choice with no checked source shows one sentence instead of requesting the list, any change returns the list to page 1, and the mode and checked IDs are kept in browser localStorage so they survive a reload."
+    fit_criterion:
+      metric: "news_hub_source_control_behaviour"
+      threshold: "unit tests of the source-filter helper map each mode and selection to the expected query parameters (none for All sources); 0 requests for Only selected with nothing checked; page resets to 1 on change; saved choice is restored after reload; frontend build passes"
+      method: unit_test
+      test_refs:
+        - frontend/tests/newsSources.test.ts
+        - tests/offline/unit/test_frontend_copy.py
+    source:
+      - "user-request:2026-12-18#news-hub-sources-and-quick-picks"
+      - "docs/architecture/m7-news-hub-plan.md#3-source-include-and-exclude"
+    obligation_ref: []
+    rationale: "Owner request: the News Hub source selection should support include and exclude instead of picking one source. A three-mode control keeps the default (All sources) identical to today, and storing the choice locally avoids redoing it on every visit without adding a server-side preference store."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-037
+      - REQ-FH-029
+      - REQ-FH-010
+    regression_scope:
+      - frontend/tests/newsSources.test.ts
+      - tests/offline/unit/test_frontend_copy.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-039
+    type: functional
+    priority: should
+    statement: "The market-wide Intelligence Collector set adds seven RSS sources through RSSIntelligenceCollector with the existing RSS User-Agent: ecb_press_rss and bis_press_rss as T1_OFFICIAL, and marketwatch_top_rss, wsj_markets_rss, ft_markets_rss, investinglive_rss and scmp_business_rss as T2_MEDIA; each has its own source_id and is subject to the same per-source failure isolation, rate limiting and circuit breaking as the Wave 1 collectors."
+    fit_criterion:
+      metric: "wave2_rss_registration_and_normalization"
+      threshold: "default collector list contains the 7 new source_ids with the stated Credibility Tiers; each fixture feed normalizes to IntelligenceItem with UTC published_at and non-empty title; a failing new feed does not change the results of the others"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_wave2_intelligence_collectors.py
+    source:
+      - "user-request:2026-12-18#news-hub-sources-and-quick-picks"
+      - "docs/architecture/m7-news-hub-plan.md#4-more-sources"
+    obligation_ref: []
+    rationale: "Owner request for more News Hub sources. Today 6 sources are wired (fed_press_rss, cnbc_markets_rss, sina_7x24, hacker_news, eodhd_news, zhihu_open). REQ-FH-009 names ECB RSS but ECB was never added to backend/providers/news/pipeline.py, so ecb_press_rss also closes that gap. Feeds probed live on 2026-12-18 with the project User-Agent: ECB, BIS, MarketWatch, WSJ Markets, FT Markets, InvestingLive and SCMP Business returned 200; IMF RSS and SEC EDGAR current 8-K returned 403 and Yahoo Finance RSS returned 404, so those are left out. WSJ and FT feeds carry teaser summaries only."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-006
+      - REQ-FH-009
+    regression_scope:
+      - tests/offline/unit/test_wave2_intelligence_collectors.py
+      - tests/offline/unit/test_wave1_intelligence_collectors.py
+      - tests/offline/unit/test_intelligence_pipeline.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null
+
+  - id: REQ-FH-040
+    type: functional
+    priority: could
+    statement: "After each ingestion the resident worker, and never a GET route, fetches the article page of each new Intelligence Item whose source_id is listed in ARTICLE_TEXT_SOURCES and whose raw_text is shorter than 500 characters, honouring robots.txt, at most one request per domain every 5 seconds, a 15-second timeout and a 2 MB response cap, extracts the main text deterministically without the LLM Gateway, and stores it cut to 50,000 characters in a new full_text field with full_text_status (ok, empty_or_paywalled, blocked_by_robots, failed) and full_text_fetched_at in UTC; raw_text and content_hash never change after ingestion, full_text passes through UntrustedTextEnvelope before any prompt construction exactly like raw_text, and quant dataset exports do not include full_text."
+    fit_criterion:
+      metric: "article_text_fetch_safety_and_storage"
+      threshold: "fixture pages: article HTML yields extracted text with status ok; robots.txt disallow yields blocked_by_robots with 0 page requests; oversized or timed-out responses yield failed; paywall stub yields empty_or_paywalled; content_hash and raw_text identical before and after; second request to the same domain waits at least 5 s; GET routes make 0 outbound requests; export columns exclude full_text"
+      method: unit_test
+      test_refs:
+        - tests/offline/unit/test_article_text_fetch.py
+        - tests/offline/adversarial/test_prompt_injection_guard.py
+    source:
+      - "user-request:2026-12-18#news-hub-sources-and-quick-picks"
+      - "docs/architecture/m7-news-hub-plan.md#5-full-article-text"
+    obligation_ref: []
+    rationale: "Owner asked whether the News Hub stores raw text and whether it could. raw_text today is whatever the source payload carries: EODHD News has full bodies (mean 3,573 characters in the local database), but RSS feeds give 1-2 sentence summaries (cnbc_markets_rss mean 131, fed_press_rss mean 114, all 23 Fed items are title-length), Sina 7x24 flashes are short by nature (mean 127) and Zhihu returns excerpts (mean 168). Storing the page text separately keeps deduplication stable (content_hash covers the first 512 characters of raw_text) and keeps the as-ingested record auditable. Robots, rate and size limits keep the fetcher polite; excluding full_text from exports avoids redistributing copyrighted article bodies. A new HTML extraction dependency is needed (draft: trafilatura)."
+    owner: project-owner
+    origin: ai-drafted
+    approved_by: project-owner
+    approved_at: "2026-12-18"
+    status: implemented
+    depends_on:
+      - REQ-FH-003
+      - REQ-FH-006
+      - REQ-FH-015
+      - REQ-FH-018
+    regression_scope:
+      - tests/offline/unit/test_article_text_fetch.py
+      - tests/offline/adversarial/test_prompt_injection_guard.py
+      - tests/offline/boundary/test_as_of_cutoff.py
+    superseded_by: null
+    deprecated_reason: null
+    deprecated_date: null

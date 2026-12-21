@@ -187,8 +187,24 @@ class IntelligencePipeline:
             ]
 
 
+WAVE2_RSS_FEEDS: tuple[tuple[str, str, CredibilityTier, str], ...] = (
+    ("ecb_press_rss", "https://www.ecb.europa.eu/rss/press.xml", CredibilityTier.T1_OFFICIAL, "macro"),
+    ("bis_press_rss", "https://www.bis.org/doclist/all_pressrels.rss", CredibilityTier.T1_OFFICIAL, "macro"),
+    (
+        "marketwatch_top_rss",
+        "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+        CredibilityTier.T2_MEDIA,
+        "general",
+    ),
+    ("wsj_markets_rss", "https://feeds.a.dj.com/rss/RSSMarketsMain.xml", CredibilityTier.T2_MEDIA, "general"),
+    ("ft_markets_rss", "https://www.ft.com/markets?format=rss", CredibilityTier.T2_MEDIA, "general"),
+    ("investinglive_rss", "https://investinglive.com/feed/", CredibilityTier.T2_MEDIA, "general"),
+    ("scmp_business_rss", "https://www.scmp.com/rss/92/feed", CredibilityTier.T2_MEDIA, "general"),
+)
+
+
 def build_default_pipeline(db: DatabaseManager, settings: Settings) -> IntelligencePipeline:
-    """Construct the standard Wave 1 IntelligencePipeline shared by API and worker."""
+    """Construct the standard Wave 1 + Wave 2 IntelligencePipeline shared by API and worker."""
     from backend.providers.news.collectors import (
         EODHDNewsCollector,
         HackerNewsCollector,
@@ -213,6 +229,16 @@ def build_default_pipeline(db: DatabaseManager, settings: Settings) -> Intellige
         Sina7x24Collector(),
         HackerNewsCollector(),
     ]
+    # REQ-FH-039: Wave 2 RSS sources, probed live on 2026-12-18.
+    for source_id, feed_url, tier, category in WAVE2_RSS_FEEDS:
+        collectors.append(
+            RSSIntelligenceCollector(
+                source_id=source_id,
+                feed_url=feed_url,
+                credibility_tier=tier,
+                category=category,
+            )
+        )
     if settings.eodhd_api_key:
         collectors.append(EODHDNewsCollector(api_key=settings.eodhd_api_key))
     if settings.zhihu_access_secret:

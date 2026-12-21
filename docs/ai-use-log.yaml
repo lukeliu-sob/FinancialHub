@@ -105,3 +105,19 @@ entries:
     verified_by: null
     verified_at: null
     notes: "Owner approved 2026-12-18 without answering the open questions; drafted defaults used. The agent set REQ-FH-021 to deprecated (superseded_by REQ-FH-034), moved its trace rows, and implemented 034/035 (search_page, route filters/offset/total, SearchView.vue, Search button, sidebar entry, utils/search.ts). Existing REQ-FH-021 search tests kept and extended. Verification fields here are left for the owner."
+  - date: "2026-12-18"
+    artifact: "spec/requirements.yaml (REQ-FH-036..REQ-FH-040), docs/architecture/m7-news-hub-plan.md"
+    origin: "ai-drafted"
+    summary: "Proposed from the owner request: quick picks limited to the Watchlist with no default-symbol flash (REQ-FH-036), include/exclude source filters on GET /api/v1/intelligence (REQ-FH-037) and a three-mode News Hub Sources control (REQ-FH-038), seven RSS sources probed live (REQ-FH-039), and an optional worker-only full article text fetch stored apart from raw_text (REQ-FH-040)."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Nothing implemented. raw_text lengths per source measured from the local database on 2026-12-18 (plan doc section 5). REQ-FH-039 notes that ECB RSS, named in REQ-FH-009, was never wired into the pipeline. Open questions in plan doc section 6."
+  - date: "2026-12-18"
+    artifact: "REQ-FH-036..REQ-FH-040 implementation (frontend/src/utils/quickPicks.ts, frontend/src/utils/newsSources.ts, NewsHubView.vue, App.vue, backend/api/app.py, backend/providers/news/pipeline.py, backend/providers/news/article_text.py, backend/storage/database.py, backend/worker/scheduler.py)"
+    origin: "ai-drafted"
+    summary: "Implemented Watchlist-only quick picks, include/exclude source filters (API and News Hub control), seven Wave 2 RSS sources, and the worker-only article text fetch with trafilatura into a separate intelligence_article_texts table."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner recorded approved_by/approved_at on 2026-12-18; the agent set status to approved, then implemented. Owner first asked for an empty quick-pick bar and more sources, which conflicted with the approved REQ-FH-036/039 text, then withdrew both and kept the approved text. Interpretations: extracted text under 200 characters counts as empty_or_paywalled; the API adds a source_tiers field for the tier labels; full_text is kept in its own table instead of new columns because the project has no migrations. Verification fields here are left for the owner."

@@ -68,5 +68,5 @@ jobs:
           npm --prefix frontend ci
           npm --prefix frontend run build
 
-      - name: Frontend unit tests (Vitest, REQ-FH-029, REQ-FH-030, REQ-FH-033)
+      - name: Frontend unit tests (Vitest, REQ-FH-029, REQ-FH-030, REQ-FH-033, REQ-FH-035, REQ-FH-036, REQ-FH-038)
         run: npm --prefix frontend test

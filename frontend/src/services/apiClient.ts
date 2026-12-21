@@ -126,6 +126,8 @@ export async function fetchIntelligence(
     symbol?: string;
     tier?: CredibilityTier | null;
     sourceId?: string | null;
+    sourceIds?: string[];
+    excludeSourceIds?: string[];
     limit?: number;
   } = {},
   apiToken?: string,
@@ -134,7 +136,10 @@ export async function fetchIntelligence(
   const params = new URLSearchParams();
   if (options.symbol) params.set("symbol", options.symbol);
   if (options.tier) params.set("tier", options.tier);
-  if (options.sourceId) params.set("source_id", options.sourceId);
+  if (options.sourceId) params.append("source_id", options.sourceId);
+  // REQ-FH-037: repeatable include and exclude lists.
+  for (const id of options.sourceIds ?? []) params.append("source_id", id);
+  for (const id of options.excludeSourceIds ?? []) params.append("exclude_source_id", id);
   if (options.limit) params.set("limit", String(options.limit));
 
   const qs = params.toString();

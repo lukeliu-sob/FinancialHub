@@ -8,6 +8,7 @@ preventing SQLite wall-clock offset stripping bugs.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from enum import Enum
 from pathlib import Path
 
 from sqlalchemy import (
@@ -141,6 +142,30 @@ class IntelligenceItemORM(Base):
     related_symbols_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     category: Mapped[str] = mapped_column(String(32), nullable=False, default="general")
     sentiment_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class ArticleTextStatus(str, Enum):
+    """Outcome of one article page fetch (REQ-FH-040)."""
+
+    OK = "ok"
+    EMPTY_OR_PAYWALLED = "empty_or_paywalled"
+    BLOCKED_BY_ROBOTS = "blocked_by_robots"
+    FAILED = "failed"
+
+
+class IntelligenceArticleTextORM(Base):
+    """Article page text fetched after ingestion (REQ-FH-040).
+
+    Kept in its own table keyed by content_hash so the ingested row (raw_text, content_hash)
+    never changes and existing databases gain the table through create_all without a migration.
+    """
+
+    __tablename__ = "intelligence_article_texts"
+
+    content_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    full_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    full_text_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    full_text_fetched_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, nullable=False)
 
 
 class InstrumentORM(Base):
