@@ -69,3 +69,7 @@ REQ-FH-039,backend/providers/news/pipeline.py,tests/offline/unit/test_wave2_inte
 REQ-FH-040,backend/providers/news/article_text.py,tests/offline/unit/test_article_text_fetch.py,none
 REQ-FH-040,backend/worker/scheduler.py,tests/offline/unit/test_article_text_fetch.py,none
 REQ-FH-040,backend/ai/guardrails.py,tests/offline/adversarial/test_prompt_injection_guard.py,none
+REQ-FH-041,frontend/src/utils/newsSources.ts,frontend/tests/newsSources.test.ts,none
+REQ-FH-041,frontend/src/components/NewsHubView.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-041,frontend/src/components/NewsFeedList.vue,tests/offline/unit/test_frontend_copy.py,none
+REQ-FH-041,frontend/src/components/WatchlistView.vue,tests/offline/unit/test_frontend_copy.py,none

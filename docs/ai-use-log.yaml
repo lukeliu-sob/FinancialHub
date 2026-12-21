@@ -121,3 +121,19 @@ entries:
     verified_by: null
     verified_at: null
     notes: "Owner recorded approved_by/approved_at on 2026-12-18; the agent set status to approved, then implemented. Owner first asked for an empty quick-pick bar and more sources, which conflicted with the approved REQ-FH-036/039 text, then withdrew both and kept the approved text. Interpretations: extracted text under 200 characters counts as empty_or_paywalled; the API adds a source_tiers field for the tier labels; full_text is kept in its own table instead of new columns because the project has no migrations. Verification fields here are left for the owner."
+  - date: "2026-12-21"
+    artifact: "spec/requirements.yaml REQ-FH-041 (proposed)"
+    origin: "ai-drafted"
+    summary: "Drafted REQ-FH-041: the News Hub Sources control becomes one dropdown with the mode options and source checkboxes inside, and the frontend shows human-readable source display names (for example CNBC for cnbc_markets_rss) from one mapping keyed by source_id."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Nothing implemented. Extends REQ-FH-038 instead of superseding it because the approved statement does not fix layout or labels. Draft display names are listed in the handoff for the owner to confirm."
+  - date: "2026-12-21"
+    artifact: "REQ-FH-041 implementation (frontend/src/utils/newsSources.ts, NewsHubView.vue, NewsFeedList.vue, WatchlistView.vue, style.css)"
+    origin: "ai-drafted"
+    summary: "Implemented the Sources dropdown (summary label, mode chips and checkboxes inside a panel that closes on Escape or outside click) and the SOURCE_DISPLAY_NAMES mapping used by the checkboxes, the News Hub and Focus Item source pills, checkbox sorting and keyword search."
+    human_verification_status: "pending"
+    verified_by: null
+    verified_at: null
+    notes: "Owner approved REQ-FH-041 on 2026-12-21 and asked for English display names everywhere, with news source pills matching the checkboxes; the agent set status to implemented. The Watchlist Focus Item pill also uses the mapping because the requirement covers every place the frontend shows a source. Raw source_id stays as a hover title."

@@ -4,7 +4,12 @@ import {
   SOURCE_FILTER_STORAGE_KEY,
   defaultSourceFilter,
   loadSourceFilter,
+  SOURCE_DISPLAY_NAMES,
   saveSourceFilter,
+  sortSourcesByName,
+  sourceDisplayName,
+  sourceFilterSummary,
+  sourceMatchesKeyword,
   sourceQuery,
   tierShortLabel,
   toggleSource,
@@ -78,5 +83,53 @@ describe("REQ-FH-038 saved choice", () => {
     storage.setItem(SOURCE_FILTER_STORAGE_KEY, JSON.stringify({ mode: "bogus", selected: [1, "a", "a"], knownSources: { a: "T9" } }));
     expect(loadSourceFilter(storage)).toEqual({ mode: "all", selected: ["a"], knownSources: {} });
     expect(loadSourceFilter(null)).toEqual(defaultSourceFilter());
+  });
+});
+
+describe("REQ-FH-041 source display names", () => {
+  it("maps known source IDs to reader-facing names", () => {
+    expect(sourceDisplayName("cnbc_markets_rss")).toBe("CNBC");
+    expect(sourceDisplayName("fed_press_rss")).toBe("Federal Reserve");
+    expect(sourceDisplayName("ft_markets_rss")).toBe("Financial Times");
+    expect(sourceDisplayName("zhihu_open")).toBe("Zhihu");
+    for (const [id, name] of Object.entries(SOURCE_DISPLAY_NAMES)) {
+      expect(name.trim()).not.toBe("");
+      expect(name).not.toBe(id);
+    }
+  });
+
+  it("falls back to the raw source_id for an unmapped source", () => {
+    expect(sourceDisplayName("brand_new_rss")).toBe("brand_new_rss");
+    expect(sourceDisplayName("toString")).toBe("toString");
+  });
+
+  it("sorts checkboxes by display name, not by ID", () => {
+    expect(sortSourcesByName(["zhihu_open", "cnbc_markets_rss", "bis_press_rss", "fed_press_rss", "unknown_x"])).toEqual([
+      "bis_press_rss",
+      "cnbc_markets_rss",
+      "fed_press_rss",
+      "unknown_x",
+      "zhihu_open",
+    ]);
+  });
+
+  it("keyword search matches the display name or the ID", () => {
+    expect(sourceMatchesKeyword("ft_markets_rss", "financial")).toBe(true);
+    expect(sourceMatchesKeyword("ft_markets_rss", "ft_markets")).toBe(true);
+    expect(sourceMatchesKeyword("ft_markets_rss", "cnbc")).toBe(false);
+  });
+});
+
+describe("REQ-FH-041 Sources dropdown label", () => {
+  it("summarises each mode and selection count", () => {
+    expect(sourceFilterSummary({ mode: "all", selected: ["a", "b"] })).toBe("All sources");
+    expect(sourceFilterSummary({ mode: "include", selected: ["a", "b", "c"] })).toBe("Only 3 selected");
+    expect(sourceFilterSummary({ mode: "include", selected: [] })).toBe("Only 0 selected");
+    expect(sourceFilterSummary({ mode: "exclude", selected: ["hacker_news", "zhihu_open"] })).toBe("All except 2");
+  });
+
+  it("leaves the query mapping unchanged", () => {
+    const filter: SourceFilter = { mode: "exclude", selected: ["hacker_news"], knownSources: {} };
+    expect(sourceQuery(filter)).toEqual({ sourceIds: [], excludeSourceIds: ["hacker_news"] });
   });
 });
